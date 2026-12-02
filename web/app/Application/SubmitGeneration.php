@@ -33,7 +33,11 @@ class SubmitGeneration implements ShouldQueue
 
     public const MAX_ATTEMPTS = 5;
 
+    /** Cap of the job's own exponential backoff. A provider Retry-After is never capped. */
     public const MAX_WAIT_SECONDS = 120;
+
+    /** No re-dispatch is immediate, also when Retry-After is 0. */
+    public const MIN_WAIT_SECONDS = 1;
 
     public const CONCURRENCY_WAIT_LIMIT_SECONDS = 600;
 
@@ -137,7 +141,7 @@ class SubmitGeneration implements ShouldQueue
         $this->log('Generation submit waiting for provider capacity', $e->status, $e->providerCode);
 
         self::dispatch($this->generationId, $this->attempt)
-            ->delay(min($e->retryAfter ?? 5, self::MAX_WAIT_SECONDS));
+            ->delay(max($e->retryAfter ?? 5, self::MIN_WAIT_SECONDS));
     }
 
     private function retryLater(Generation $generation, ?int $status, ?string $providerCode, ?int $retryAfter): void
@@ -151,7 +155,7 @@ class SubmitGeneration implements ShouldQueue
         $this->log('Generation submit will be retried', $status, $providerCode);
 
         self::dispatch($this->generationId, $this->attempt + 1)
-            ->delay(min(max($retryAfter ?? 0, 2 ** $this->attempt), self::MAX_WAIT_SECONDS));
+            ->delay(max($retryAfter ?? 0, min(2 ** $this->attempt, self::MAX_WAIT_SECONDS), self::MIN_WAIT_SECONDS));
     }
 
     private function markFailed(Generation $generation, string $errorCode, string $errorMessage, ?int $status): void

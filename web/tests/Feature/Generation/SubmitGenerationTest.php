@@ -134,7 +134,8 @@ class SubmitGenerationTest extends TestCase
             'retry-after header' => [503, ['Retry-After' => '2'], $overloaded, 1, 2],
             'backoff on attempt 3' => [503, [], $overloaded, 3, 8],
             'rate limit header' => [429, ['Retry-After' => '30'], $rateLimited, 1, 30],
-            'capped at 120' => [503, ['Retry-After' => '9999'], $overloaded, 1, 120],
+            'large retry-after is respected' => [503, ['Retry-After' => '9999'], $overloaded, 1, 9999],
+            'retry-after 0 waits the backoff' => [503, ['Retry-After' => '0'], $overloaded, 2, 4],
         ];
     }
 
@@ -182,6 +183,18 @@ class SubmitGenerationTest extends TestCase
         $this->submit($generation, 3);
 
         Queue::assertPushed(SubmitGeneration::class, fn (SubmitGeneration $job): bool => $job->attempt === 3 && $job->delay === 5);
+        $this->assertSame(GenerationStatus::Queued, $generation->refresh()->status);
+    }
+
+    public function test_concurrency_retry_after_zero_waits_at_least_one_second(): void
+    {
+        Http::fake([self::URL => Http::response($this->error('concurrency_limit_exceeded'), 429, ['Retry-After' => '0'])]);
+        Queue::fake();
+        $generation = Generation::factory()->create();
+
+        $this->submit($generation, 2);
+
+        Queue::assertPushed(SubmitGeneration::class, fn (SubmitGeneration $job): bool => $job->attempt === 2 && $job->delay === 1);
         $this->assertSame(GenerationStatus::Queued, $generation->refresh()->status);
     }
 

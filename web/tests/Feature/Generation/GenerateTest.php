@@ -212,6 +212,23 @@ class GenerateTest extends TestCase
         Queue::assertPushed(SubmitGeneration::class, fn (SubmitGeneration $job): bool => $job->generationId === $generation->id);
     }
 
+    public function test_store_is_limited_to_10_per_minute_per_user(): void
+    {
+        $this->fakePricing();
+        Queue::fake();
+        $this->actingAs(User::factory()->create());
+
+        for ($i = 0; $i < 10; $i++) {
+            $this->post(route('generations.store'), $this->validInput())
+                ->assertRedirect(route('generations.create'));
+        }
+
+        $this->post(route('generations.store'), $this->validInput())->assertStatus(429);
+
+        $this->assertSame(10, Generation::count());
+        Queue::assertPushed(SubmitGeneration::class, 10);
+    }
+
     /**
      * @return array<string, array{0: array<string, mixed>, 1: string}>
      */
