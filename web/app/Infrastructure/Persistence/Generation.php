@@ -27,6 +27,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property array<string, string>|null $rates
  * @property string|null $error_code
  * @property string|null $error_message
+ * @property string|null $image_url
+ * @property CarbonImmutable|null $image_url_expires_at
+ * @property array<string, int>|null $usage
+ * @property int|null $cost_nanodollars
+ * @property int|null $charge_nanodollars
+ * @property CarbonImmutable|null $completed_at
+ * @property CarbonImmutable|null $next_submit_at
  * @property CarbonImmutable|null $created_at
  */
 class Generation extends Model
@@ -50,6 +57,13 @@ class Generation extends Model
         'rates',
         'error_code',
         'error_message',
+        'image_url',
+        'image_url_expires_at',
+        'usage',
+        'cost_nanodollars',
+        'charge_nanodollars',
+        'completed_at',
+        'next_submit_at',
     ];
 
     /**
@@ -63,6 +77,12 @@ class Generation extends Model
             'rates' => 'array',
             'estimate_min_nanodollars' => 'integer',
             'estimate_max_nanodollars' => 'integer',
+            'usage' => 'array',
+            'cost_nanodollars' => 'integer',
+            'charge_nanodollars' => 'integer',
+            'image_url_expires_at' => 'immutable_datetime',
+            'completed_at' => 'immutable_datetime',
+            'next_submit_at' => 'immutable_datetime',
         ];
     }
 
