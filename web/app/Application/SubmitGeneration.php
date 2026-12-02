@@ -143,8 +143,11 @@ class SubmitGeneration implements ShouldQueue
 
         $this->log('Generation submit waiting for provider capacity', $e->status, $e->providerCode);
 
-        self::dispatch($this->generationId, $this->attempt)
-            ->delay(max(min($e->retryAfter ?? 5, self::MAX_PROVIDER_WAIT_SECONDS), self::MIN_WAIT_SECONDS));
+        $delay = max(min($e->retryAfter ?? 5, self::MAX_PROVIDER_WAIT_SECONDS), self::MIN_WAIT_SECONDS);
+
+        $this->scheduleNext($generation, $delay);
+
+        self::dispatch($this->generationId, $this->attempt)->delay($delay);
     }
 
     private function retryLater(Generation $generation, ?int $status, ?string $providerCode, ?int $retryAfter): void
@@ -157,8 +160,20 @@ class SubmitGeneration implements ShouldQueue
 
         $this->log('Generation submit will be retried', $status, $providerCode);
 
-        self::dispatch($this->generationId, $this->attempt + 1)
-            ->delay(max(min($retryAfter ?? 0, self::MAX_PROVIDER_WAIT_SECONDS), min(2 ** $this->attempt, self::MAX_WAIT_SECONDS), self::MIN_WAIT_SECONDS));
+        $delay = max(min($retryAfter ?? 0, self::MAX_PROVIDER_WAIT_SECONDS), min(2 ** $this->attempt, self::MAX_WAIT_SECONDS), self::MIN_WAIT_SECONDS);
+
+        $this->scheduleNext($generation, $delay);
+
+        self::dispatch($this->generationId, $this->attempt + 1)->delay($delay);
+    }
+
+    /**
+     * Stores when the delayed job will run, so the stuck-generation poller does not start a second chain.
+     */
+    private function scheduleNext(Generation $generation, int $delay): void
+    {
+        $generation->next_submit_at = now()->addSeconds($delay)->toImmutable();
+        $generation->save();
     }
 
     private function markFailed(Generation $generation, string $errorCode, string $errorMessage, ?int $status): void

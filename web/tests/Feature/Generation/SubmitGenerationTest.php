@@ -161,6 +161,35 @@ class SubmitGenerationTest extends TestCase
         $this->assertSame(GenerationStatus::Queued, $generation->refresh()->status);
     }
 
+    /**
+     * @return array<string, array{int, array<string, string>, array<string, mixed>, int}>
+     */
+    public static function redispatchDelays(): array
+    {
+        return [
+            '503 with retry-after 30' => [503, ['Retry-After' => '30'], ['error' => ['type' => 'api_error', 'code' => 'overloaded', 'message' => 'Busy']], 30],
+            'concurrency limit' => [429, [], ['error' => ['type' => 'rate_limit_error', 'code' => 'concurrency_limit_exceeded', 'message' => 'Too many']], 5],
+        ];
+    }
+
+    /**
+     * @param  array<string, string>  $headers
+     * @param  array<string, mixed>  $body
+     */
+    #[DataProvider('redispatchDelays')]
+    public function test_redispatch_stores_when_the_next_attempt_is_due(int $status, array $headers, array $body, int $delay): void
+    {
+        Http::fake([self::URL => Http::response($body, $status, $headers)]);
+        Queue::fake();
+        $this->travelTo(now()->startOfSecond());
+        $generation = Generation::factory()->create();
+
+        $this->submit($generation);
+
+        Queue::assertPushed(SubmitGeneration::class, fn (SubmitGeneration $job): bool => $job->delay === $delay);
+        $this->assertEquals(now()->addSeconds($delay), $generation->refresh()->next_submit_at);
+    }
+
     public function test_fails_readably_after_5_attempts(): void
     {
         Http::fake([self::URL => Http::response($this->error('overloaded'), 503)]);
