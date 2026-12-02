@@ -75,32 +75,48 @@ Pixelforge rejects private and loopback webhook URLs, so locally you need a tunn
 
 The route is `POST /webhooks/pixelforge`, outside the `web` group: no session and no CSRF (#52).
 
-## Production deploy checklist
+## Production deploy (Docker Compose)
 
-Copy `deploy/supervisor-pixelforge-worker.conf` and `deploy/pixelforge-scheduler.cron` and replace their placeholders: `/path/to/pixelforge-app` (where you cloned the repo), `<deploy-user>` (the Unix user that runs the app) and, in `.env`, `<your-domain>`.
+Production runs four containers from `web/compose.prod.yaml`, all with `restart: unless-stopped`, so they come back after a crash or a server reboot without any manual command:
 
-- [ ] Own database and database user (PostgreSQL), not shared with another app.
-- [ ] Own `.env` copied from `.env.example`; real values only on the server.
-- [ ] `.env` owned by the deploy user with `chmod 600 .env`.
-- [ ] `<deploy-user>` is a regular user, not root.
-- [ ] `APP_KEY` generated once (`php artisan key:generate`) and kept: changing it logs everyone out.
-- [ ] `APP_ENV=production` and `APP_DEBUG=false`.
-- [ ] `APP_URL=https://<your-domain>`.
-- [ ] `LOG_STACK=daily` and `LOG_LEVEL=warning` (DECISIONS #66; the money and state warnings must stay visible).
-- [ ] Web root is `web/public`.
-- [ ] `storage/` and `bootstrap/cache/` writable by the deploy user.
-- [ ] `composer install --no-dev --optimize-autoloader`
-- [ ] `npm ci && npm run build`, after Composer: the build generates the Wayfinder routes with PHP.
-- [ ] `php artisan migrate --force`
-- [ ] `php artisan config:cache` and `php artisan route:cache`. With the config cached, `env()` is read only from config files: after any `.env` change run `config:cache` again and `queue:restart`.
-- [ ] `queue:work` under supervisor, from `deploy/supervisor-pixelforge-worker.conf` (one process, DECISIONS #68). Copy it to `/etc/supervisor/conf.d/`, then `supervisorctl reread && supervisorctl update`.
-- [ ] `php artisan queue:restart` after every deploy, so the worker loads the new code.
-- [ ] `* * * * * php artisan schedule:run` in cron, from `deploy/pixelforge-scheduler.cron` (DECISIONS #69). Use cron, not `schedule:work`.
-- [ ] HTTPS on the site.
+| Service | What it runs |
+|---|---|
+| `app` | nginx + PHP-FPM (`serversideup/php:8.5-fpm-nginx`), port `APP_HTTP_PORT` (default 8080). On start it runs the migrations and caches config, routes, views and events. |
+| `worker` | `php artisan queue:work` (one process, no `--tries`: the submit job counts its own attempts, DECISIONS #44) |
+| `scheduler` | `php artisan schedule:work`, which runs `generations:poll-stuck` every minute |
+| `pgsql` | PostgreSQL 18, data in the `pgdata` volume |
+
+The image is built from `web/Dockerfile`; the frontend is built inside it.
+
+### First time on the server
+
+1. Install Docker with the Compose plugin and clone the repository.
+2. `cp web/.env.example web/.env`, then `chmod 600 web/.env`, and set at least:
+   - `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://<your-domain>`
+   - `APP_KEY`: generate it once with `echo "base64:$(openssl rand -base64 32)"` and paste the output. Keep it: changing it logs everyone out.
+   - `DB_HOST=pgsql` and your own `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` (the `pgsql` container is created with these).
+   - `LOG_STACK=daily`, `LOG_LEVEL=warning` (DECISIONS #66).
+   - A production-only `PIXELFORGE_API_KEY` and `PIXELFORGE_WEBHOOK_SECRET`, never the ones you use locally.
+   - Optionally `APP_HTTP_PORT` if 8080 is taken.
+3. Run `./deploy/deploy.sh`.
+4. Put your reverse proxy (Caddy, Traefik or nginx) in front of `APP_HTTP_PORT` with HTTPS for `<your-domain>`.
+5. In the Pixelforge dashboard set the webhook URL of the production key to the exact `https://<your-domain>/webhooks/pixelforge`: Pixelforge follows no redirect, so `http://` or a `www` redirect fails. "Send test event" must answer 2xx (DECISIONS #16).
+
+### Every later deploy
+
+```bash
+./deploy/deploy.sh
+```
+
+It pulls `main`, rebuilds the image and recreates the containers; migrations and caches run on start. After changing only `web/.env`, run `docker compose -f web/compose.prod.yaml up -d` to recreate the containers with the new values.
+
+### Checklist
+
 - [ ] Server clock synchronised (NTP): the webhook signature window is ±300 s (DECISIONS #53).
-- [ ] A production-only Pixelforge key and webhook signing secret in the server's `.env`.
-- [ ] Webhook URL in the Pixelforge dashboard is the exact final `https://<your-domain>/webhooks/pixelforge`; Pixelforge follows no redirect, so `http://` or a `www` redirect would fail.
-- [ ] "Send test event" in the dashboard answers 2xx (DECISIONS #16).
+- [ ] `web/.env` is `chmod 600` and never committed.
+- [ ] HTTPS terminates at your reverse proxy, which forwards to `APP_HTTP_PORT`.
+- [ ] `docker compose -f web/compose.prod.yaml ps` shows all four services healthy.
+- [ ] Logs: `docker compose -f web/compose.prod.yaml logs worker` (container output); the app log files are in the `storage` volume under `storage/logs/`.
 
 ### Accepted risks for the review period
 

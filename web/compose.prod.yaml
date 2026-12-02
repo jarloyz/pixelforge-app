@@ -1,0 +1,65 @@
+# Production stack: `docker compose -f compose.prod.yaml up -d` starts everything.
+# Every service restarts on failure and after a server reboot (restart: unless-stopped).
+# Settings come from web/.env on the server (copied from .env.example, never committed).
+#
+# TLS is not handled here: put your reverse proxy (Caddy, Traefik, nginx) in front of
+# APP_HTTP_PORT and give it the public https URL. Pixelforge needs that exact https URL
+# for the webhook (/webhooks/pixelforge) and does not follow redirects.
+
+x-app: &app
+  build: .
+  image: pixelforge-app:latest
+  env_file: ${APP_ENV_FILE:-.env}
+  restart: unless-stopped
+  depends_on:
+    pgsql:
+      condition: service_healthy
+  volumes:
+    - storage:/var/www/html/storage
+
+services:
+  app:
+    <<: *app
+    ports:
+      - '${APP_HTTP_PORT:-8080}:8080'
+    environment:
+      # serversideup/php startup: run migrations and cache config, routes, views and events.
+      AUTORUN_ENABLED: 'true'
+      AUTORUN_LARAVEL_MIGRATION: 'true'
+
+  worker:
+    <<: *app
+    # No --tries or --backoff: SubmitGeneration counts its own attempts (DECISIONS #44).
+    command: ['php', '/var/www/html/artisan', 'queue:work', '--max-time=3600', '--timeout=60']
+    stop_signal: SIGTERM
+    stop_grace_period: 120s
+    healthcheck:
+      test: ['CMD', 'healthcheck-queue']
+      start_period: 10s
+
+  scheduler:
+    <<: *app
+    # Runs generations:poll-stuck every minute (routes/console.php).
+    command: ['php', '/var/www/html/artisan', 'schedule:work']
+    stop_signal: SIGTERM
+    healthcheck:
+      test: ['CMD', 'healthcheck-schedule']
+      start_period: 10s
+
+  pgsql:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: '${DB_DATABASE}'
+      POSTGRES_USER: '${DB_USERNAME}'
+      POSTGRES_PASSWORD: '${DB_PASSWORD}'
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-q', '-d', '${DB_DATABASE}', '-U', '${DB_USERNAME}']
+      interval: 5s
+      retries: 10
+
+volumes:
+  pgdata:
+  storage:
