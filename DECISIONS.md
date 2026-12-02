@@ -39,3 +39,19 @@ Some details of the assessment are deliberately left open. This file records eac
 | 32 | `Retry-After` | `retryAfter` is the header as an int only when it is digits only (`'0'` is 0, `'007'` is 7); anything else (missing, empty, signed, decimal, an HTTP date) is null. No default and no cap | The job decides its fallback and its maximum wait |
 | 33 | `Validation` with missing fields | `param` is the provider's `param` when it is a string, else null; `errors` is the provider's `errors` when it is an array, else `[]` | The code classifies the error; a malformed detail must not hide it |
 | 34 | Empty idempotency key | `createGeneration` rejects `''` with `PixelforgeError` before sending | A key that cannot identify the request would let a retry create a second generation; rejecting it before sending matches the id guard (#27) |
+| 35 | Rates | Own integer code: the rate string (USD per 1M tokens) times 1000 is nanodollars per token; no `brick/math`, no float. Pending Human confirmation: a rate with more than 3 non-zero decimals throws | Money is integers only, and a package is not justified for one multiplication |
+| 36 | Application names | `RequestGeneration`, `SubmitGeneration` and `ApplyProviderUpdate`, as in ARCHITECTURE.md | One name per use case across docs and code |
+| 37 | Submit limits | Submit attempt cap is 5; a concurrency wait lasts up to 10 minutes from `created_at` and spends no attempt; `/v1/pricing` is cached 5 minutes | A concurrency limit is not a failure of the request, and the rates change rarely |
+| 38 | UI timings | Polling every 3 s and "stuck after 2 minutes" are decided in HU5 | They belong to the screen, not to the domain |
+| 39 | Stray-request guard | `Http::preventStrayRequests()` is global in `tests/TestCase.php` and `phpunit.xml` forces fake `PIXELFORGE_*` values (supersedes #25) | HU2 adds code that calls the client from many places; no test may reach the real provider or use a real key |
+| 40 | `ImageProvider` | The interface lives in `app/Application` and is bound to `PixelforgeClient`; the typed exceptions stay in Infrastructure | The application layer depends on a contract, not on the HTTP client |
+| 41 | `getPricing()` | It sends no API key | The endpoint needs no authentication, so the key is never sent where it is not needed |
+| 42 | Submit job logs | The job logs ids and codes only: no exception object, no prompt | The prompt is user content and exception traces can carry request data |
+| 43 | Retry wait | Pending Human confirmation: wait `max(Retry-After, 2^attempt s)`, capped at 120 s | The provider's wish is respected and a missing header still backs off |
+| 44 | Job re-dispatch | Pending Human confirmation: the job dispatches itself again with its own attempt counter, not `release()` | `release()` counts against the queue's own tries and hides our cap of 5 |
+| 45 | Pricing unavailable | Pending Human confirmation: no estimate, submit refused, no row is created | Without rates there is no honest price to show or to charge |
+| 46 | Money display | Pending Human confirmation: shown as the exact 9-decimal string until HU5 | Nothing is rounded before the UI story decides how |
+| 47 | `text_token_variance` | Pending Human confirmation: read once as an integer percent, `(int) round(variance * 100)` | It is the only float read in the Domain and it is never money |
+| 48 | Deleting a user | Pending Human confirmation: it cascades to their generations | No orphan rows; accounts are not deleted in this app |
+| 49 | Plain `PixelforgeError` | Pending Human confirmation: no status or a 5xx is retried like 503; any other status fails at once | A transient fault should not lose the user's generation, a 4xx will not change |
+| 50 | `generations.rates` | Pending Human confirmation: taken from the provider's 202 answer, not from `/v1/pricing` | The provider bills at the rates in force when the generation was created |
