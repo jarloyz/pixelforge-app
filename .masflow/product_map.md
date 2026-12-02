@@ -5,7 +5,7 @@
 > Every story is linked to a capability ID (`capability:` in the handoff front matter).
 > Status: `live` · `beta` · `building` · `planned` · `deprecated`
 > Paths are relative to `/home/jarloyz/estudio/pixelforge-app/web` (W) unless they start with `docs/` or `DECISIONS.md`. Doc refs: P = docs/PLAN.md, A = docs/ARCHITECTURE.md, S = docs/SPEC.md, D = DECISIONS.md, C = .masflow/core_architecture.md (line numbers as of 2026-12-01).
-> Mapped 2026-12-01 from two surveys (starter kit code, planned product). Nothing Pixelforge-specific is implemented yet.
+> Mapped 2026-12-01 from two surveys (starter kit code, planned product). HU1 (CAP-PROVIDER-01) is the first Pixelforge-specific capability implemented.
 
 ## Areas
 | Area | Purpose | Capabilities |
@@ -43,7 +43,7 @@
 - **Area:** AUTH · **Status:** live · **Project(s):** pixelforge
 - **User value:** a user recovers access by email.
 - **Entry points:** Fortify forgot/reset routes; `Features::resetPasswords()` config/fortify.php:147; views FortifyServiceProvider.php:56-64.
-- **Components:** ResetUserPassword, pages `auth/ForgotPassword.vue`, `auth/ResetPassword.vue`.
+- **Components:** ResetUserPassword, pages `resources/js/pages/auth/ForgotPassword.vue`, `resources/js/pages/auth/ResetPassword.vue`.
 - **Data & integrations:** `password_reset_tokens` (migration 0001_01_01_000000), mail config.
 - **Stories:** starter kit (D #0) · **Docs/plans:** tests `tests/Feature/Auth/PasswordResetTest.php`.
 - **Gaps & risks:** none.
@@ -65,7 +65,7 @@
 - **Area:** ACCT · **Status:** live · **Project(s):** pixelforge
 - **User value:** a user manages their profile and can delete the account.
 - **Entry points:** routes/settings.php:10-11,15; ProfileController edit/update/destroy (:20, :31, :49).
-- **Components:** ProfileController, ProfileUpdateRequest, ProfileDeleteRequest, ProfileValidationRules, page `settings/Profile.vue`.
+- **Components:** ProfileController, ProfileUpdateRequest, ProfileDeleteRequest, ProfileValidationRules, page `resources/js/pages/settings/Profile.vue`.
 - **Data & integrations:** `users`.
 - **Stories:** starter kit · **Docs/plans:** tests `tests/Feature/Settings/ProfileUpdateTest.php`.
 - **Gaps & risks:** none.
@@ -74,7 +74,7 @@
 - **Area:** ACCT · **Status:** live · **Project(s):** pixelforge
 - **User value:** a user changes their password.
 - **Entry points:** `PUT settings/password` throttle 6/min routes/settings.php:20-22; security page :17-18.
-- **Components:** SecurityController (edit :18-25, update :30-39), PasswordUpdateRequest, PasswordValidationRules, page `settings/Security.vue`.
+- **Components:** SecurityController (edit :18-25, update :30-39), PasswordUpdateRequest, PasswordValidationRules, page `resources/js/pages/settings/Security.vue`.
 - **Data & integrations:** `users`.
 - **Stories:** starter kit · **Docs/plans:** tests `tests/Feature/Settings/SecurityTest.php`.
 - **Gaps & risks:** SecurityController::edit injects TwoFactorAuthenticationRequest while two-factor is disabled.
@@ -82,7 +82,7 @@
 ### CAP-ACCT-03 — Appearance
 - **Area:** ACCT · **Status:** live · **Project(s):** pixelforge
 - **User value:** a user picks light/dark/system theme (client-side).
-- **Entry points:** routes/settings.php:24; page `settings/Appearance.vue`.
+- **Entry points:** routes/settings.php:24; page `resources/js/pages/settings/Appearance.vue`.
 - **Components:** HandleAppearance middleware, composable `useAppearance.ts`, `AppearanceTabs.vue`.
 - **Data & integrations:** none.
 - **Stories:** starter kit · **Docs/plans:** none.
@@ -91,13 +91,13 @@
 ## PROVIDER
 
 ### CAP-PROVIDER-01 — Pixelforge config and client
-- **Area:** PROVIDER · **Status:** planned · **Project(s):** pixelforge
-- **User value:** the app talks to Pixelforge with typed errors (RateLimited with retryAfter, Overloaded, Validation, ContentPolicy, DailyLimit) so callers can react per case.
-- **Entry points:** none public; `services.pixelforge` config key (webhook_secret, base_url).
-- **Components:** planned PixelforgeClient, ImageProvider interface, typed exceptions (A:39-41, A:107-110, A:16, C:22).
-- **Data & integrations:** Pixelforge API (S:54-55 auth and error table, S:65 limits and idempotency); keys only in `.env`; tests use `Http::fake()`.
-- **Stories:** HU1 (required) · **Docs/plans:** P:65-72, A:39-41, A:107-110, C:8.
-- **Gaps & risks:** see data.gaps 1, 3, 8 in the map report; board card HU1 is stale.
+- **Area:** PROVIDER · **Status:** live (HU1; `ImageProvider` interface still planned for HU3) · **Project(s):** pixelforge
+- **User value:** the app talks to Pixelforge with typed errors (RateLimited with retryAfter, ConcurrencyLimited, Overloaded, Validation, ContentPolicy, DailyLimit) so callers can react per case.
+- **Entry points:** none public (no route, no container binding); config key `services.pixelforge` (key, webhook_secret, base_url) in `config/services.php`; `PixelforgeClient::createGeneration` and `::getGeneration` in `app/Infrastructure/Pixelforge/PixelforgeClient.php`.
+- **Components:** PixelforgeClient; `app/Infrastructure/Pixelforge/Exceptions/` PixelforgeError (base) and RateLimited, ConcurrencyLimited, Overloaded, DailyLimit, ContentPolicy, Validation. Tests in `tests/Feature/Pixelforge` and `tests/Unit/Pixelforge`. Planned: ImageProvider interface (HU3), webhook signature verifier (HU4).
+- **Data & integrations:** Pixelforge API (S:54-55 auth and error table, S:65 limits and idempotency); keys only in `.env` (`PIXELFORGE_API_KEY`, `PIXELFORGE_WEBHOOK_SECRET`, `PIXELFORGE_BASE_URL`); tests use `Http::fake()`.
+- **Stories:** HU1 · **Docs/plans:** P:65-72, A:39-41, A:107-110, C:8; D #19-#34.
+- **Gaps & risks:** PixelforgeError traces can carry `send()` args (prompt, metadata, idempotency key): HU3 logging decision; `Validation` param/errors and providerCode unredacted and unbounded; `base_url` not scheme-checked; redaction exact-match only; response size unbounded, huge `Retry-After` not capped (HU3 job caps its wait); `Http::preventStrayRequests()` only in the client test; no `test_groups` for this capability yet. See board Inbox.
 
 ## BILLING
 

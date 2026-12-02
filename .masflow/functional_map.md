@@ -77,11 +77,71 @@
 - **Status:** active · **Capability:** CAP-SHELL-01
 - **Superseded by:** —
 
+## Provider
+
+### PixelforgeClient
+- **Responsibility:** calls the Pixelforge API and raises typed errors. (The `ImageProvider` interface is still planned for HU3; the client is concrete and not bound in the container.)
+- **Entry point:** `PixelforgeClient::createGeneration` / `::getGeneration` — `app/Infrastructure/Pixelforge/PixelforgeClient.php`
+- **Called by:** nothing yet (HU3's SubmitGeneration job and HU5's poller will).
+- **Calls:** Laravel `Http::`, `config('services.pixelforge')`, the Exceptions below.
+- **Status:** active · **Capability:** CAP-PROVIDER-01
+- **Superseded by:** —
+
+### PixelforgeError
+- **Responsibility:** carries a provider or transport failure with HTTP status, provider code (`providerCode`) and message.
+- **Entry point:** `PixelforgeError` — `app/Infrastructure/Pixelforge/Exceptions/PixelforgeError.php`
+- **Called by:** PixelforgeClient (thrown); also the plain fallback for 401/404/409, unknown codes, other 5xx, 3xx, bad bodies, unset key and transport failures.
+- **Calls:** —
+- **Status:** active · **Capability:** CAP-PROVIDER-01
+- **Superseded by:** —
+
+### RateLimited
+- **Responsibility:** signals a 429 `rate_limit_exceeded` with the optional `retryAfter` seconds.
+- **Entry point:** `RateLimited` — `app/Infrastructure/Pixelforge/Exceptions/RateLimited.php`
+- **Called by:** PixelforgeClient. **Calls:** — (extends PixelforgeError)
+- **Status:** active · **Capability:** CAP-PROVIDER-01
+- **Superseded by:** —
+
+### ConcurrencyLimited
+- **Responsibility:** signals a 429 `concurrency_limit_exceeded` with the optional `retryAfter` seconds.
+- **Entry point:** `ConcurrencyLimited` — `app/Infrastructure/Pixelforge/Exceptions/ConcurrencyLimited.php`
+- **Called by:** PixelforgeClient. **Calls:** — (extends PixelforgeError, not RateLimited)
+- **Status:** active · **Capability:** CAP-PROVIDER-01
+- **Superseded by:** —
+
+### Overloaded
+- **Responsibility:** signals a 503 `overloaded` with the optional `retryAfter` seconds.
+- **Entry point:** `Overloaded` — `app/Infrastructure/Pixelforge/Exceptions/Overloaded.php`
+- **Called by:** PixelforgeClient. **Calls:** — (extends PixelforgeError)
+- **Status:** active · **Capability:** CAP-PROVIDER-01
+- **Superseded by:** —
+
+### DailyLimit
+- **Responsibility:** signals a 429 `daily_limit_exceeded`.
+- **Entry point:** `DailyLimit` — `app/Infrastructure/Pixelforge/Exceptions/DailyLimit.php`
+- **Called by:** PixelforgeClient. **Calls:** — (extends PixelforgeError)
+- **Status:** active · **Capability:** CAP-PROVIDER-01
+- **Superseded by:** —
+
+### ContentPolicy
+- **Responsibility:** signals a 400 `content_policy_violation`.
+- **Entry point:** `ContentPolicy` — `app/Infrastructure/Pixelforge/Exceptions/ContentPolicy.php`
+- **Called by:** PixelforgeClient. **Calls:** — (extends PixelforgeError)
+- **Status:** active · **Capability:** CAP-PROVIDER-01
+- **Superseded by:** —
+
+### Validation
+- **Responsibility:** signals a 422 `validation_failed` with the provider `param` and `errors`.
+- **Entry point:** `Validation` — `app/Infrastructure/Pixelforge/Exceptions/Validation.php`
+- **Called by:** PixelforgeClient. **Calls:** — (extends PixelforgeError)
+- **Status:** active · **Capability:** CAP-PROVIDER-01
+- **Superseded by:** —
+
 ## Planned (not implemented; no entry point yet)
 
 | Component | Responsibility (one sentence) | Planned location | Capability | Docs |
 |---|---|---|---|---|
-| PixelforgeClient (implements ImageProvider) | calls the Pixelforge API and raises typed errors | app/Infrastructure/Pixelforge | CAP-PROVIDER-01 | A:39-41, A:16 |
+| ImageProvider (interface over PixelforgeClient) | gives the generation job a test seam over the provider | app/Infrastructure/Pixelforge | CAP-PROVIDER-01 | A:39-41, A:16; enters in HU3 |
 | Money / Markup | holds integer nanodollars and applies the 25% markup rounded up | app/Domain/Money | CAP-BILLING-01 | A:31-33, P:24-41 |
 | PricingService | computes estimate (min/max) and actual cost | app/Domain/Pricing | CAP-BILLING-01 | A:89-92, P:69-72 |
 | GenerationStatus | orders generation states and enforces the transition rule | app/Domain/Generation | CAP-GEN-02 | A:61-67, D #7 |

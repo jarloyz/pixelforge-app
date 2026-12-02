@@ -7,7 +7,10 @@
 ## Active Rules
 _Format: `- R<n> [roles: executor, guard] <one imperative, checkable sentence> (HU-XXX)`. Roles: any agent name, or `all`._
 
-_(none yet)_
+- R1 [roles: executor, guard] Never call `Http::fake()` twice in one test method (Laravel appends stubs and the first match wins, so the second scenario never runs): use a data provider with one fake per scenario and assert each scenario reached its branch (HU1)
+- R2 [roles: orchestrator] Create the story branch with `masflow.py git create-branch` BEFORE any `masflow.py log` call of the story, because `log` writes tracked `.masflow` files and `create-branch` refuses a dirty tree (HU1)
+- R3 [roles: orchestrator] At story close, before merge, ask the Human to review the whole story diff (`git diff main...masflow/<story>`); the per-slice approval question must say the changes are uncommitted and visible in Source Control (HU1)
+- R4 [roles: planner, architect] When a capability needs a `test_groups` entry in `masflow.config.json`, plan it as a Human task that is done before story close (HU1)
 
 ## Escapes
 _Defects no gate caught (verify regressions, bugs found by the Human): `- <date> <test or symptom> — story HU-XXX — missed by: <gate> — why — action: <CHECK-n | R<n> | test group | none>`._
@@ -17,3 +20,9 @@ _Rules removed from Active Rules: `- R<n> <rule> — retired <date>: <now enforc
 
 ## Log
 _One line per rejection: `- <date> HU-XXX slice N — <gate>: <cause>`._
+- 2026-12-01 HU1 plan — guard plan_review: slice-2 returned a top-level JSON list against the 2xx-object decision, plus 6 warnings (risk of slices 3-4, DECISIONS rows late, #23 wording, test_groups missing, 2 untested behaviours); resolved in plan rev 1 (R4)
+- 2026-12-01 HU1 plan — security threat_model: 5 required controls (RC1-RC5: key out of trace args, wrong-type error bodies, empty-key redaction, no redirects, non-printing env asserts); applied in plan rev 1
+- 2026-12-01 HU1 slice 2 — guard code_audit: three tests called `Http::fake()` twice, so the second scenario never ran (R1)
+- 2026-12-01 HU1 story close — tester: AC16 has no PHPUnit test; accepted as a document check (plan §3), no rule
+- 2026-12-01 HU1 story close — orchestrator: `create-branch` refused a dirty tree because earlier `log` calls wrote tracked `.masflow` files (R2)
+- 2026-12-01 HU1 story close — security: secrets grep `PIXELFORGE_API_KEY=.+` matches the test regex at `PixelforgeConfigTest.php:90` (false positive; board SECRETS-GREP)

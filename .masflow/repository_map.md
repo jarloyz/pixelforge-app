@@ -14,7 +14,7 @@
 - `composer.json`, `package.json`, `vite.config.ts`, `pint.json`, `phpunit.xml` — build, lint and test config; `composer test` runs pint, phpstan, artisan test.
 - `.github/workflows/tests.yml` — CI.
 - `bootstrap/app.php` — registers web routes, console and `/up`; middleware stack.
-- `config/` — app, auth, cache, database, filesystems, fortify, inertia, logging, mail, queue, services (no pixelforge key yet), session.
+- `config/` — app, auth, cache, database, filesystems, fortify, inertia, logging, mail, queue, services (with `pixelforge` key), session.
 
 ## pixelforge — Auth (CAP-AUTH-*)
 - `app/Actions/Fortify/` — CreateNewUser, ResetUserPassword.
@@ -54,9 +54,13 @@
 ## pixelforge — Application: use cases (planned; CAP-GEN-*, CAP-ADMIN-01)
 - `app/Application/` — *planned* RequestGeneration, SubmitGeneration, ApplyProviderUpdate, ReconcileUsage (bonus).
 
-## pixelforge — Infrastructure: Pixelforge and persistence (planned; CAP-PROVIDER-01)
-- `app/Infrastructure/Pixelforge/` — *planned* PixelforgeClient, typed exceptions, webhook signature verifier.
+## pixelforge — Infrastructure: Pixelforge and persistence (CAP-PROVIDER-01; persistence planned)
+- `app/Infrastructure/Pixelforge/` — PixelforgeClient (create and get generation over `Http::`); *planned* webhook signature verifier (HU4).
+- `app/Infrastructure/Pixelforge/Exceptions/` — PixelforgeError base and the typed errors RateLimited, ConcurrencyLimited, Overloaded, DailyLimit, ContentPolicy, Validation.
+- `config/services.php` — `services.pixelforge` entry (key, webhook_secret, base_url).
 - `app/Infrastructure/Persistence/` — *planned* Eloquent models for generations, ledger_entries, webhook_events.
 
 ## pixelforge — Tests
 - `tests/Unit/`, `tests/Feature/`, `tests/TestCase.php` — PHPUnit 12 classes; run `./vendor/bin/sail test`. Tests never call Pixelforge (`Http::fake()`).
+- `tests/Feature/Pixelforge/` — PixelforgeConfigTest (env and config), PixelforgeClientTest (client behaviour under `Http::fake()`).
+- `tests/Unit/Pixelforge/` — RetryAfterErrorsTest, RequestErrorsTest (error classes as data carriers).
