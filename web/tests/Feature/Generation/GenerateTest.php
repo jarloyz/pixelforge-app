@@ -196,7 +196,7 @@ class GenerateTest extends TestCase
         $this->actingAs($user);
 
         $this->post(route('generations.store'), $this->validInput())
-            ->assertRedirect(route('generations.create'))
+            ->assertRedirect(route('generations.index'))
             ->assertSessionHas('status');
 
         $this->assertSame(1, Generation::count());
@@ -220,7 +220,7 @@ class GenerateTest extends TestCase
 
         for ($i = 0; $i < 10; $i++) {
             $this->post(route('generations.store'), $this->validInput())
-                ->assertRedirect(route('generations.create'));
+                ->assertRedirect(route('generations.index'));
         }
 
         $this->post(route('generations.store'), $this->validInput())->assertStatus(429);
@@ -242,7 +242,7 @@ class GenerateTest extends TestCase
 
         for ($i = 0; $i < 10; $i++) {
             $this->post(route('generations.store'), $this->validInput())
-                ->assertRedirect(route('generations.create'));
+                ->assertRedirect(route('generations.index'));
         }
 
         $this->post(route('generations.store'), $this->validInput())->assertStatus(429);
@@ -300,7 +300,7 @@ class GenerateTest extends TestCase
         $this->post(route('generations.store'), $this->validInput() + [
             'id' => '11111111-1111-4111-8111-111111111111',
             'user_id' => $other->id,
-        ])->assertRedirect(route('generations.create'));
+        ])->assertRedirect(route('generations.index'));
 
         $generation = Generation::firstOrFail();
         $this->assertSame($user->id, $generation->user_id);

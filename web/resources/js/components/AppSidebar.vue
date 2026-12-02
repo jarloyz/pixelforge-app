@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { BookOpen, FolderGit2, ImagePlus, LayoutGrid } from '@lucide/vue';
+import {
+    BookOpen,
+    FolderGit2,
+    History,
+    ImagePlus,
+    LayoutGrid,
+} from '@lucide/vue';
 import GenerationController from '@/actions/App/Http/Controllers/GenerationController';
 import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
@@ -28,6 +34,11 @@ const mainNavItems: NavItem[] = [
         title: 'Generate',
         href: GenerationController.create(),
         icon: ImagePlus,
+    },
+    {
+        title: 'History',
+        href: GenerationController.index(),
+        icon: History,
     },
 ];
 
