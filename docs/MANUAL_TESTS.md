@@ -32,7 +32,7 @@ Then, with the generations above finished:
 
 ### `[duplicate]` charges once
 
-Find the generation id of row 9 (it is the `id` of the newest row in `generations`), then run in `psql` on the production database:
+Find the generation id of row 9 (it is the `id` of the newest row in `generations`), then run in `psql` on the production database (`docker compose -f web/compose.prod.yaml exec pgsql psql -U <DB_USERNAME> <DB_DATABASE>`):
 
 ```sql
 SELECT type, amount_nanodollars
