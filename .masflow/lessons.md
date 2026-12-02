@@ -13,6 +13,8 @@ _Format: `- R<n> [roles: executor, guard] <one imperative, checkable sentence> (
 - R4 [roles: planner, architect] When a capability needs a `test_groups` entry in `masflow.config.json`, plan it as a Human task that is done before story close (HU1)
 - R5 [roles: executor] Run the new tests red before implementing and report the red run; if none was seen, say so (HU2-HU3)
 - R6 [roles: architect, security] Laravel `throttle` middleware without a prefix shares one per-user counter across routes: give each throttled route its own prefix (HU2-HU3)
+- R7 [roles: orchestrator] One `masflow log` call records only one `--slice`: close one slice and open the next in separate calls (HU4-HU5)
+- R8 [roles: executor] A duplicate-guard field (e.g. next_submit_at) must be set when the first job is dispatched, not only on retries (HU4-HU5)
 
 ## Escapes
 _Defects no gate caught (verify regressions, bugs found by the Human): `- <date> <test or symptom> — story HU-XXX — missed by: <gate> — why — action: <CHECK-n | R<n> | test group | none>`._
@@ -32,3 +34,7 @@ _One line per rejection: `- <date> HU-XXX slice N — <gate>: <cause>`._
 - 2026-12-01 HU2-HU3 story close — guard: Retry-After capped at 120 s contradicted AC9; fixed in fix-1
 - 2026-12-01 HU2-HU3 story close — security: no throttle on POST /generations (W1) and Retry-After 0 hot loop (W2); fixed in fix-1
 - 2026-12-01 HU2-HU3 fix-1 — security: store and estimate shared one throttle counter (R6), absurd Retry-After overflow; fixed in fix-2
+- 2026-12-01 HU4-HU5 story close — orchestrator: a combined log call closed slice N and opened N+1 but recorded only one slice (R7)
+- 2026-12-01 HU4-HU5 story close — security: second submit chain under queue backlog because the guard field was set only on retries (R8); also no negative test for https-only image_url; fixed in fix-1
+- 2026-12-01 HU4-HU5 story close — guard: sign-before-decode ordering untested, DECISIONS #62/#44 wording; fixed in fix-1/fix-2
+- 2026-12-01 HU4-HU5 fix-1 — security: markFailed ignored an accepted submit (provider_id); fixed in fix-2

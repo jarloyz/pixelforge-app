@@ -131,22 +131,22 @@
 - **Gaps & risks:** Retry-After 1 h bound pending Human (D #43); no frontend test; no global or daily spend cap across users; no `test_groups` configured yet; webhook and charge are HU4.
 
 ### CAP-GEN-02 — Webhook ingestion and charging
-- **Area:** GEN · **Status:** planned · **Project(s):** pixelforge
+- **Area:** GEN · **Status:** live (HU4) · **Project(s):** pixelforge
 - **User value:** the generation reaches its final state and is charged exactly once.
-- **Entry points:** `POST /webhooks/pixelforge` (S:220, outside CSRF S:248, A:42); queued apply job (A:81, P:79).
-- **Components:** planned webhook controller, signature verifier, ApplyProviderUpdate (P calls it ApplyGenerationUpdate), transition rule.
-- **Data & integrations:** `webhook_events` inbox (unique event_id), `ledger_entries` (unique generation_id+type), `generations`; webhooks S:207-248.
-- **Stories:** HU4 (required) · **Docs/plans:** P:76-79, A:59-67, A:78-81, D #5-7, #16, S:207-248.
-- **Gaps & risks:** generations.completed_at missing from A:56.
+- **Entry points:** `POST /webhooks/pixelforge` (outside the web group, no CSRF) via PixelforgeWebhookController.
+- **Components:** WebhookSignature (`app/Infrastructure/Pixelforge`), PixelforgeWebhookController, ApplyProviderUpdate (`app/Application`), WebhookEvent and LedgerEntry models (`app/Infrastructure/Persistence`). Tests `tests/Feature/Webhook`, `tests/Feature/Billing`.
+- **Data & integrations:** `webhook_events` inbox (unique event_id), `ledger_entries` (unique per generation), `generations` result columns; webhooks S:207-248.
+- **Stories:** HU4 · **Docs/plans:** P:76-79, A:59-67, A:78-81, D #5-7, #16, #52-#64, S:207-248.
+- **Gaps & risks:** webhook throttle (D #52) pending Human before deploy; D #58, #59, #61-#64 pending Human; `webhook_events.payload`, jobs and failed_jobs keep prompts and signed image URLs with no retention policy (board RETENTION).
 
 ### CAP-GEN-03 — History and live status
-- **Area:** GEN · **Status:** planned · **Project(s):** pixelforge
+- **Area:** GEN · **Status:** live (HU5; 3 s polling not yet checked by the Human) · **Project(s):** pixelforge
 - **User value:** a user sees every generation with status, estimate, actual cost, image and error, updated live.
-- **Entry points:** planned page History (A:43); Inertia polling; scheduler every minute polling stuck generations (A:82, D #9, #15).
-- **Components:** planned history controller, scheduled poll command.
-- **Data & integrations:** `generations`; `GET /v1/generations/{id}` (S:96), `GET /v1/generations` (S:97-103).
-- **Stories:** HU5 (required) · **Docs/plans:** P:80-82, P:58, A:82-85, D #9, #10, #12.
-- **Gaps & risks:** UI poll 3 s and stuck threshold 2 min not in DECISIONS.
+- **Entry points:** `GET history` (`generations.index`, GenerationController::index) with 3 s Inertia polling; `generations:poll-stuck` scheduled every minute (`routes/console.php`).
+- **Components:** `resources/js/pages/History.vue`, PollStuckGenerations, PollStuckGenerationsCommand. Tests `tests/Feature/History`, `tests/Feature/Generation/PollStuckGenerationsTest.php`.
+- **Data & integrations:** `generations` (`next_submit_at`, result columns); `GET /v1/generations/{id}` via ImageProvider.
+- **Stories:** HU5 · **Docs/plans:** P:80-82, P:58, A:82-85, D #9, #10, #12, #52-#64.
+- **Gaps & risks:** no frontend test; stuck threshold 2 min and UI poll 3 s recorded in DECISIONS, pending Human confirmation of some rows (#58-#64).
 
 ## OPS
 

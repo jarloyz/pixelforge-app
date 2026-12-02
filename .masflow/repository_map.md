@@ -52,21 +52,25 @@
 - `app/Domain/Generation/` — GenerationStatus (rank order), GenerationOptions (size, quality).
 
 ## pixelforge — Application: use cases (CAP-GEN-01; later CAP-GEN-02, CAP-ADMIN-01)
-- `app/Application/` — ImageProvider (interface, lives here, not in Infrastructure), GetPricing, RequestGeneration, SubmitGeneration (job); *planned* ApplyProviderUpdate, ReconcileUsage (bonus).
+- `app/Application/` — ImageProvider (interface, lives here, not in Infrastructure), GetPricing, RequestGeneration, SubmitGeneration (job), ApplyProviderUpdate (transition and charge), PollStuckGenerations; *planned* ReconcileUsage (bonus).
+- `app/Console/Commands/PollStuckGenerationsCommand.php` — `generations:poll-stuck`, scheduled every minute in `routes/console.php`.
 
 ## pixelforge — Http and UI: generation (CAP-GEN-01)
-- `app/Http/Controllers/GenerationController.php` — Generate page, estimate and store endpoints.
+- `app/Http/Controllers/GenerationController.php` — Generate page, estimate, store and history index endpoints.
+- `app/Http/Controllers/PixelforgeWebhookController.php` — `POST /webhooks/pixelforge` (CAP-GEN-02).
 - `resources/js/pages/Generate.vue` — Generate page with live estimate.
+- `resources/js/pages/History.vue` — History page with 3 s polling (CAP-GEN-03).
 
 ## pixelforge — Infrastructure: Pixelforge and persistence (CAP-PROVIDER-01; persistence planned)
-- `app/Infrastructure/Pixelforge/` — PixelforgeClient (create, get generation and pricing over `Http::`; implements ImageProvider); *planned* webhook signature verifier (HU4).
+- `app/Infrastructure/Pixelforge/` — PixelforgeClient (create, get generation and pricing over `Http::`; implements ImageProvider); `WebhookSignature.php` — HMAC verifier for webhooks.
 - `app/Infrastructure/Pixelforge/Exceptions/` — PixelforgeError base and the typed errors RateLimited, ConcurrencyLimited, Overloaded, DailyLimit, ContentPolicy, Validation.
 - `config/services.php` — `services.pixelforge` entry (key, webhook_secret, base_url).
-- `app/Infrastructure/Persistence/` — Generation model (`database/factories/GenerationFactory.php`); *planned* ledger_entries, webhook_events models.
+- `app/Infrastructure/Persistence/` — Generation model (`database/factories/GenerationFactory.php`), WebhookEvent (inbox), LedgerEntry (charges).
 
 ## pixelforge — Tests
 - `tests/Unit/`, `tests/Feature/`, `tests/TestCase.php` — PHPUnit 12 classes; run `./vendor/bin/sail test`. Tests never call Pixelforge (`Http::fake()`).
 - `tests/Feature/Pixelforge/` — PixelforgeConfigTest (env and config), PixelforgeClientTest (client behaviour under `Http::fake()`).
 - `tests/Unit/Pixelforge/` — RetryAfterErrorsTest, RequestErrorsTest (error classes as data carriers).
 - `tests/Unit/Domain/` — MoneyTest, PricingServiceTest, GenerationStatusTest.
-- `tests/Feature/Generation/` — GenerateTest, GenerationModelTest, SubmitGenerationTest. `tests/TestCase.php` blocks stray HTTP requests globally.
+- `tests/Feature/Webhook/`, `tests/Feature/Billing/`, `tests/Feature/History/` — webhook, ApplyProviderUpdate and ledger schema, history page tests.
+- `tests/Feature/Generation/` — GenerateTest, GenerationModelTest, SubmitGenerationTest, PollStuckGenerationsTest. `tests/TestCase.php` blocks stray HTTP requests globally.

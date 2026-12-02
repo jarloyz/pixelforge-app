@@ -193,11 +193,52 @@
 - **Called by:** routes `generate`, `generations.estimate`, `generations.store`. **Calls:** GetPricing, PricingService, RequestGeneration.
 - **Status:** active · **Capability:** CAP-GEN-01 · **Superseded by:** —
 
+## Webhook, charging and polling (HU4-HU5)
+
+### WebhookSignature
+- **Responsibility:** verifies the HMAC signature of a webhook body.
+- **Entry point:** `WebhookSignature` — `app/Infrastructure/Pixelforge/WebhookSignature.php`
+- **Called by:** PixelforgeWebhookController. **Calls:** `config('services.pixelforge.webhook_secret')`.
+- **Status:** active · **Capability:** CAP-GEN-02 · **Superseded by:** —
+
+### PixelforgeWebhookController
+- **Responsibility:** stores a verified webhook event in the inbox and answers 204.
+- **Entry point:** `PixelforgeWebhookController` — `app/Http/Controllers/PixelforgeWebhookController.php`
+- **Called by:** route `POST /webhooks/pixelforge` (outside the web group). **Calls:** WebhookSignature, WebhookEvent, ApplyProviderUpdate.
+- **Status:** active · **Capability:** CAP-GEN-02 · **Superseded by:** —
+
+### ApplyProviderUpdate (job)
+- **Responsibility:** applies one stored provider event as a state transition with its charge in one transaction.
+- **Entry point:** `ApplyProviderUpdate` — `app/Application/ApplyProviderUpdate.php`
+- **Called by:** PixelforgeWebhookController, PollStuckGenerations. **Calls:** GenerationStatus, PricingService, Generation, LedgerEntry, WebhookEvent.
+- **Status:** active · **Capability:** CAP-GEN-02 · **Superseded by:** —
+
+### WebhookEvent / LedgerEntry
+- **Responsibility:** persist the webhook inbox row (`WebhookEvent`) and the one charge per generation (`LedgerEntry`).
+- **Entry point:** `app/Infrastructure/Persistence/WebhookEvent.php`, `app/Infrastructure/Persistence/LedgerEntry.php`
+- **Called by:** ApplyProviderUpdate, PixelforgeWebhookController. **Calls:** —
+- **Status:** active · **Capability:** CAP-GEN-02 · **Superseded by:** —
+
+### PollStuckGenerations
+- **Responsibility:** polls Pixelforge for generations stuck in a non-final state.
+- **Entry point:** `PollStuckGenerations` — `app/Application/PollStuckGenerations.php`
+- **Called by:** PollStuckGenerationsCommand. **Calls:** ImageProvider, ApplyProviderUpdate, SubmitGeneration.
+- **Status:** active · **Capability:** CAP-GEN-03 · **Superseded by:** —
+
+### PollStuckGenerationsCommand
+- **Responsibility:** runs the stuck-generation poller from the scheduler.
+- **Entry point:** `generations:poll-stuck` — `app/Console/Commands/PollStuckGenerationsCommand.php`
+- **Called by:** `routes/console.php` (every minute, without overlapping). **Calls:** PollStuckGenerations.
+- **Status:** active · **Capability:** CAP-GEN-03 · **Superseded by:** —
+
+### GenerationController::index (history)
+- **Responsibility:** serves the History page data (the same controller as Generate; see GenerationController).
+- **Entry point:** `GenerationController::index` — `app/Http/Controllers/GenerationController.php`; page `resources/js/pages/History.vue`
+- **Called by:** route `generations.index` (`GET history`). **Calls:** Generation.
+- **Status:** active · **Capability:** CAP-GEN-03 · **Superseded by:** —
+
 ## Planned (not implemented; no entry point yet)
 
 | Component | Responsibility (one sentence) | Planned location | Capability | Docs |
 |---|---|---|---|---|
-| Webhook controller + signature verifier | verifies HMAC and stores the event in the inbox | app/Http, app/Infrastructure/Pixelforge | CAP-GEN-02 | A:42, A:78-81 |
-| ApplyProviderUpdate (job; P: ApplyGenerationUpdate) | applies one stored event as a transition and charge in one transaction | app/Application | CAP-GEN-02 | A:81, P:79 |
-| Stuck-generation poller (scheduled) | polls Pixelforge for generations stuck in a non-final state | schedule, every minute | CAP-GEN-03 | A:82, D #9 |
 | ReconcileUsage (bonus) | compares local spend with `/v1/usage` | app/Application | CAP-ADMIN-01 | A:38 |
