@@ -234,71 +234,97 @@ class PixelforgeClientTest extends TestCase
         }
     }
 
-    public function test_failures_send_exactly_one_request(): void
+    /**
+     * Fakes are built inside the tests: the Http facade is not available while PHPUnit runs data providers.
+     */
+    private function failureFake(string $scenario): mixed
     {
-        $failures = [
-            'http error' => Http::response(['error' => ['code' => 'internal_error', 'message' => 'm']], 500),
+        return match ($scenario) {
+            'http error' => Http::response(['error' => ['code' => 'invalid_api_key', 'message' => 'm']], 500),
             'non-object 2xx' => Http::response('[]', 200),
-            'connection failure' => Http::failedConnection(),
-        ];
-
-        foreach ($failures as $label => $fake) {
-            // A new fake is matched first; the requests recorded so far stay in the list.
-            Http::fake(['*' => $fake]);
-            $before = count(Http::recorded());
-
-            try {
-                (new PixelforgeClient)->createGeneration(['prompt' => 'x'], 'uuid-123');
-                $this->fail("PixelforgeError was not thrown for {$label}");
-            } catch (PixelforgeError) {
-                // expected
-            }
-
-            $this->assertSame($before + 1, count(Http::recorded()), $label.' must send exactly one request');
-        }
+            default => Http::failedConnection('cURL error 7 for '.self::KEY),
+        };
     }
 
-    public function test_exception_message_never_contains_the_api_key(): void
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function failureScenarios(): array
     {
-        Http::fake(['*' => Http::response([
-            'error' => ['code' => 'invalid_api_key', 'message' => 'The key '.self::KEY.' is revoked.'],
-        ], 401)]);
+        return [
+            'http error' => ['http error'],
+            'non-object 2xx' => ['non-object 2xx'],
+            'connection failure' => ['connection failure'],
+        ];
+    }
+
+    #[DataProvider('failureScenarios')]
+    public function test_failures_send_exactly_one_request(string $scenario): void
+    {
+        Http::fake(['*' => $this->failureFake($scenario)]);
+
+        try {
+            (new PixelforgeClient)->createGeneration(['prompt' => 'x'], 'uuid-123');
+            $this->fail("PixelforgeError was not thrown for {$scenario}");
+        } catch (PixelforgeError) {
+            // expected
+        }
+
+        $this->assertCount(1, Http::recorded(), $scenario.' must send exactly one request');
+    }
+
+    /**
+     * @return array<string, array{string, int|null, string}>
+     */
+    public static function messageScenarios(): array
+    {
+        return [
+            'http error' => ['http error', 401, 'The key [redacted] is revoked.'],
+            'connection failure' => ['connection failure', null, 'Pixelforge connection failed'],
+        ];
+    }
+
+    #[DataProvider('messageScenarios')]
+    public function test_exception_message_never_contains_the_api_key(string $scenario, ?int $expectedStatus, string $expectedMessage): void
+    {
+        $fake = $scenario === 'http error'
+            ? Http::response(['error' => ['code' => 'invalid_api_key', 'message' => 'The key '.self::KEY.' is revoked.']], 401)
+            : Http::failedConnection('cURL error 7 for '.self::KEY);
+        Http::fake(['*' => $fake]);
 
         try {
             (new PixelforgeClient)->getGeneration('gen_1');
             $this->fail('PixelforgeError was not thrown');
         } catch (PixelforgeError $e) {
+            $this->assertSame($expectedStatus, $e->status);
             $this->assertStringNotContainsString(self::KEY, $e->getMessage());
-            $this->assertSame('The key [redacted] is revoked.', $e->getMessage());
+            $this->assertSame($expectedMessage, $e->getMessage());
         }
+    }
 
-        Http::fake(['*' => Http::failedConnection('cURL error 7 for '.self::KEY)]);
+    /**
+     * @return array<string, array{string, int|null}>
+     */
+    public static function traceScenarios(): array
+    {
+        return [
+            'http error' => ['http error', 500],
+            'connection failure' => ['connection failure', null],
+        ];
+    }
+
+    #[DataProvider('traceScenarios')]
+    public function test_exception_trace_never_contains_the_api_key(string $scenario, ?int $expectedStatus): void
+    {
+        Http::fake(['*' => $this->failureFake($scenario)]);
 
         try {
             (new PixelforgeClient)->getGeneration('gen_1');
             $this->fail('PixelforgeError was not thrown');
         } catch (PixelforgeError $e) {
-            $this->assertStringNotContainsString(self::KEY, $e->getMessage());
-        }
-    }
-
-    public function test_exception_trace_never_contains_the_api_key(): void
-    {
-        $fakes = [
-            Http::response(['error' => ['code' => 'invalid_api_key', 'message' => 'm']], 401),
-            Http::failedConnection(),
-        ];
-
-        foreach ($fakes as $fake) {
-            Http::fake(['*' => $fake]);
-
-            try {
-                (new PixelforgeClient)->getGeneration('gen_1');
-                $this->fail('PixelforgeError was not thrown');
-            } catch (PixelforgeError $e) {
-                $this->assertStringNotContainsString(self::KEY, print_r($e->getTrace(), true));
-                $this->assertNull($e->getPrevious());
-            }
+            $this->assertSame($expectedStatus, $e->status);
+            $this->assertStringNotContainsString(self::KEY, print_r($e->getTrace(), true));
+            $this->assertNull($e->getPrevious());
         }
     }
 
