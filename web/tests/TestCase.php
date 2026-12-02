@@ -13,6 +13,10 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
 
         Http::preventStrayRequests();
+
+        // With `npm run dev` running, Inertia would try server-side rendering through Vite,
+        // an outbound HTTP call the stray-request guard above rejects. Tests never need SSR.
+        config(['inertia.ssr.enabled' => false]);
     }
 
     protected function skipUnlessFortifyHas(string $feature, ?string $message = null): void
