@@ -6,6 +6,7 @@ namespace App\Infrastructure\Persistence;
 
 use App\Domain\Generation\GenerationStatus;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Database\Factories\GenerationFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,6 +16,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * One image generation request. The id is the local UUID used as the
  * Idempotency-Key; it is never fillable.
+ *
+ * @property string $id
+ * @property GenerationStatus $status
+ * @property string|null $provider_id
+ * @property string $prompt
+ * @property string $size
+ * @property string $quality
+ * @property array<int, string>|null $reference_images
+ * @property array<string, string>|null $rates
+ * @property string|null $error_code
+ * @property string|null $error_message
+ * @property CarbonImmutable|null $created_at
  */
 class Generation extends Model
 {
