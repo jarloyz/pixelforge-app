@@ -2,9 +2,13 @@
 # Every service restarts on failure and after a server reboot (restart: unless-stopped).
 # Settings come from web/.env on the server (copied from .env.example, never committed).
 #
-# TLS is not handled here: put your reverse proxy (Caddy, Traefik, nginx) in front of
-# APP_HTTP_PORT and give it the public https URL. Pixelforge needs that exact https URL
-# for the webhook (/webhooks/pixelforge) and does not follow redirects.
+# Public HTTPS, two options:
+#   - Cloudflare Tunnel (no open ports): set COMPOSE_PROFILES=tunnel and CLOUDFLARE_TUNNEL_TOKEN
+#     in web/.env; the `cloudflared` service then starts with the others. In the Cloudflare
+#     dashboard, give the tunnel a public hostname whose service is http://app:8080.
+#   - Your own reverse proxy (Caddy, Traefik, nginx) in front of APP_HTTP_PORT.
+# Pixelforge needs the exact final https URL for the webhook (/webhooks/pixelforge) and
+# does not follow redirects.
 
 x-app: &app
   build: .
@@ -59,6 +63,17 @@ services:
       test: ['CMD', 'pg_isready', '-q', '-d', '${DB_DATABASE}', '-U', '${DB_USERNAME}']
       interval: 5s
       retries: 10
+
+  cloudflared:
+    # Only runs with the `tunnel` profile (COMPOSE_PROFILES=tunnel in web/.env).
+    image: cloudflare/cloudflared:2026.11.0
+    profiles: ['tunnel']
+    restart: unless-stopped
+    command: ['tunnel', '--no-autoupdate', 'run']
+    environment:
+      TUNNEL_TOKEN: '${CLOUDFLARE_TUNNEL_TOKEN:-}'
+    depends_on:
+      - app
 
 volumes:
   pgdata:

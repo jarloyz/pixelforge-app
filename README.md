@@ -99,7 +99,9 @@ The image is built from `web/Dockerfile`; the frontend is built inside it.
    - A production-only `PIXELFORGE_API_KEY` and `PIXELFORGE_WEBHOOK_SECRET`, never the ones you use locally.
    - Optionally `APP_HTTP_PORT` if 8080 is taken.
 3. Run `./deploy/deploy.sh`.
-4. Put your reverse proxy (Caddy, Traefik or nginx) in front of `APP_HTTP_PORT` with HTTPS for `<your-domain>`.
+4. Expose it over HTTPS, one of:
+   - **Cloudflare Tunnel** (the domain's DNS must be on Cloudflare; no open ports): create a tunnel in Cloudflare Zero Trust, add a public hostname `<your-domain>` whose service is `http://app:8080`, put its token in `CLOUDFLARE_TUNNEL_TOKEN` and set `COMPOSE_PROFILES=tunnel` in `web/.env`, then run `./deploy/deploy.sh` again. The `cloudflared` container starts and restarts with the others.
+   - **Your own reverse proxy** (Caddy, Traefik or nginx) in front of `APP_HTTP_PORT` with HTTPS for `<your-domain>`.
 5. In the Pixelforge dashboard set the webhook URL of the production key to the exact `https://<your-domain>/webhooks/pixelforge`: Pixelforge follows no redirect, so `http://` or a `www` redirect fails. "Send test event" must answer 2xx (DECISIONS #16).
 
 ### Every later deploy
@@ -114,8 +116,8 @@ It pulls `main`, rebuilds the image and recreates the containers; migrations and
 
 - [ ] Server clock synchronised (NTP): the webhook signature window is ±300 s (DECISIONS #53).
 - [ ] `web/.env` is `chmod 600` and never committed.
-- [ ] HTTPS terminates at your reverse proxy, which forwards to `APP_HTTP_PORT`.
-- [ ] `docker compose -f web/compose.prod.yaml ps` shows all four services healthy.
+- [ ] HTTPS terminates at Cloudflare (tunnel) or at your reverse proxy in front of `APP_HTTP_PORT`.
+- [ ] `docker compose -f web/compose.prod.yaml ps` shows all services healthy (four, five with the tunnel).
 - [ ] Logs: `docker compose -f web/compose.prod.yaml logs worker` (container output); the app log files are in the `storage` volume under `storage/logs/`.
 
 ### Accepted risks for the review period
