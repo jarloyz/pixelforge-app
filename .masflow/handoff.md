@@ -4,11 +4,11 @@ story: HU1
 title: Pixelforge config and client
 capability: CAP-PROVIDER-01
 track: full
-phase: 4
+phase: 5
 status: awaiting_human
-current_slice: 1
-next_agent: executor_laravel
-next_task: Commitear .masflow/events.jsonl y .masflow/handoff.md en main y volver a correr /masflow next (la rama se crea antes de registrar nada)
+current_slice: null
+next_agent: masflow
+next_task: Hacer el merge de masflow/HU1 a main (o permitir masflow git merge-story) y correr /masflow next para la consolidación
 updated_by: masflow
 updated_at: 2026-12-01
 ---
@@ -122,12 +122,13 @@ All paths under `/home/jarloyz/estudio/pixelforge-app/web` (`W`); `../DECISIONS.
 
 | # | Title | Project | Layer | Executor | Depends on | Wave | Risk | AC | Status | Branch | Retries |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Pixelforge config and env template | pixelforge | config | executor_laravel | — | 1 | high | AC1, AC2, AC16 | pending | — | 0 |
-| 2 | Client core: create, get, base error | pixelforge | infrastructure | executor_laravel | 1 | 2 | high | AC3, AC4, AC5, AC12-AC16 | pending | — | 0 |
-| 3 | Client hardening: malformed errors, transport, redirects, id, unset key | pixelforge | infrastructure | executor_laravel | 2 | 3 | high | AC12-AC16 | pending | — | 0 |
-| 4 | Retry-After error classes | pixelforge | infrastructure | executor_laravel | 3 | 4 | low | AC7, AC11, AC16 | pending | — | 0 |
-| 5 | Request error classes | pixelforge | infrastructure | executor_laravel | 4 | 5 | low | AC10, AC11, AC16 | pending | — | 0 |
-| 6 | Map provider errors by code | pixelforge | infrastructure | executor_laravel | 5 | 6 | high | AC6-AC11, AC14, AC15, AC16 | pending | — | 0 |
+| 1 | Pixelforge config and env template | pixelforge | config | executor_laravel | — | 1 | high | AC1, AC2, AC16 | closed | masflow/HU1 | 0 |
+| 2 | Client core: create, get, base error | pixelforge | infrastructure | executor_laravel | 1 | 2 | high | AC3, AC4, AC5, AC12-AC16 | closed | masflow/HU1 | 1 |
+| 3 | Client hardening: malformed errors, transport, redirects, id, unset key | pixelforge | infrastructure | executor_laravel | 2 | 3 | high | AC12-AC16 | closed | masflow/HU1 | 0 |
+| 4 | Retry-After error classes | pixelforge | infrastructure | executor_laravel | 3 | 4 | low | AC7, AC11, AC16 | closed | masflow/HU1 | 0 |
+| 5 | Request error classes | pixelforge | infrastructure | executor_laravel | 4 | 5 | low | AC10, AC11, AC16 | closed | masflow/HU1 | 0 |
+| 6 | Map provider errors by code | pixelforge | infrastructure | executor_laravel | 5 | 6 | high | AC6-AC11, AC14, AC15, AC16 | closed | masflow/HU1 | 0 |
+| fix-1 | Human review fixes: empty idempotency key guard, redundant catch, send() comment | pixelforge | infrastructure | executor_laravel | 6 | 7 | high | AC3, AC13, AC16 | closed | masflow/HU1 | 0 |
 
 Files: listed in each slice spec (1, 2: four; 3, 6: three; 4, 5: five). `../DECISIONS.md` rows: slice 1 #19-#20, 2 #21-#25, 3 #26-#28, 4 #29, 5 #30, 6 #31-#33.
 
@@ -204,10 +205,57 @@ _Append-only, one short line per result, written by `masflow.py log`: `- <date> 
 - 2026-12-01 human success — Human re-ran /masflow next after the pending instruction to commit the scaffold on main; proceeding to create-branch and slice 1
 - 2026-12-01 masflow:create_branch needs_human — pixelforge: working tree has uncommitted changes to tracked files in web; commit or move them before starting the story
 - 2026-12-01 masflow needs_human — create-branch stopped: .masflow/events.jsonl and .masflow/handoff.md have uncommitted changes (written by the orchestrator's own log calls after the Human's commit)
+- 2026-12-01 masflow:create_branch success — pixelforge: branch masflow/HU1 checked out
+- 2026-12-01 human success — Human committed MAS-Flow state on main; branch masflow/HU1 created; slice 1 starts
+- 2026-12-01 executor_laravel success — slice 1: 4 files edited, 3 tests written, self-check green (3 passed, pint pass); no deviations, no extra files
+- 2026-12-01 masflow:commit_slice warnings — pixelforge: slice 1: commit 429b2ec (4 files)
+- 2026-12-01 masflow:checks success — slice 1: pixelforge: 1 slice checks passed
+- 2026-12-01 human success — Human approved the slice 1 commit (429b2ec); checks green; guard code_audit next (Risk: high)
+- 2026-12-01 guard:code_audit success — slice 1: guard code_audit success, 4 files read, 0 findings
+- 2026-12-01 executor_laravel success — slice 2: 4 files edited, 14 test methods (25 cases) written, green; pint+phpstan clean; DECISIONS #21-#25; deviations: 1 extra test, one-request test uses Http::recorded() delta
+- 2026-12-01 masflow:commit_slice warnings — pixelforge: slice 2: commit b058664 (4 files)
+- 2026-12-01 masflow:checks success — slice 2: pixelforge: 1 slice checks passed
+- 2026-12-01 human success — Human approved the slice 2 commit (b058664); checks green; guard code_audit next (Risk: high)
+- 2026-12-01 guard:code_audit rejected — slice 2 rejected: 3 tests (one-request, message, trace) never reach their 2nd scenario because a later Http::fake('*') is ignored; client, exception and DECISIONS sound
+- 2026-12-01 executor_laravel success — slice 2 retry 1: PixelforgeClientTest fixed with data providers (independent fakes), 29 tests green, pint pass; no production code changed
+- 2026-12-01 masflow:commit_slice warnings — pixelforge: slice 2: commit 2e4ec3b (1 files)
+- 2026-12-01 masflow:checks success — slice 2: pixelforge: 1 slice checks passed
+- 2026-12-01 human success — Human approved the slice 2 fix commit (2e4ec3b); checks green; guard re-audit next
+- 2026-12-01 guard:code_audit success — slice 2 re-audit approved (b058664..2e4ec3b): one fake per scenario, AC13-AC15 tests can now fail, spec test names intact
+- 2026-12-01 executor_laravel success — slice 3: 3 files edited, 10 tests written (9 provider rows added), 49/49 green, Pint+PHPStan clean; no deviations
+- 2026-12-01 masflow:commit_slice warnings — pixelforge: slice 3: commit ffa6877 (3 files)
+- 2026-12-01 masflow:checks success — slice 3: pixelforge: 1 slice checks passed
+- 2026-12-01 human success — Human approved the slice 3 commit (ffa6877) incl. the two fixed error texts; checks green; guard code_audit next (Risk: high)
+- 2026-12-01 guard:code_audit success — slice 3 guard code_audit: approved, 0 findings (tests/behaviour/key-safety/DECISIONS #26-28 conform)
+- 2026-12-01 executor_laravel success — slice 4: 3 classes + unit test + DECISIONS #29, 4 named tests (10 cases) green, Pint and PHPStan clean; no deviations
+- 2026-12-01 masflow:commit_slice warnings — pixelforge: slice 4: commit ba40d57 (5 files)
+- 2026-12-01 masflow:checks success — slice 4: pixelforge: 1 slice checks passed
+- 2026-12-01 human success — Human approved the slice 4 commit (ba40d57); checks green; low risk, no deviation: closed without code_audit (read with slice 6)
+- 2026-12-01 executor_laravel success — slice 5: 5 files edited (3 classes, 1 test file, DECISIONS #30), 4 tests written, self-check green; no deviations
+- 2026-12-01 masflow:commit_slice warnings — pixelforge: slice 5: commit 5725cd6 (5 files)
+- 2026-12-01 masflow:checks success — slice 5: pixelforge: 1 slice checks passed
+- 2026-12-01 human success — Human approved the slice 5 commit (5725cd6); checks green; low risk, no deviation: closed without code_audit (read with slice 6)
+- 2026-12-01 executor_laravel success — slice 6: 3 files edited (client mapping, tests, DECISIONS #31-33), 13 test methods added, 123 tests green, pint and phpstan clean; no deviations
+- 2026-12-01 masflow:commit_slice warnings — pixelforge: slice 6: commit 58d00ca (3 files)
+- 2026-12-01 masflow:checks success — slice 6: pixelforge: 1 slice checks passed
+- 2026-12-01 human success — Human approved the slice 6 commit (58d00ca); checks green; guard code_audit next (Risk: high, incl. the six Exceptions classes of slices 4-5)
+- 2026-12-01 guard:code_audit success — slice 6 guard code_audit (+6 exception classes of slices 4-5): approved, no findings above info
+- 2026-12-01 human success — slice fix-1: Human reviewed HU1 via explainer page: fix-1 = empty idempotency key guard, drop redundant ConnectionException catch, fix send() comment; traces-with-prompts -> HU3 card; no rename; Human says cont…
+- 2026-12-01 human success — Human: light process for HU2-HU6 (short architect plan, no planner/plan reviews, bigger slices, commits without per-slice ask, guard+security before each merge, full security only HU4); close HU1 and merge with…
+- 2026-12-01 executor_laravel success — slice fix-1: 3 files edited, 1 test written, 124 tests green, Pint and PHPStan 7 clean; no deviations
+- 2026-12-01 masflow:commit_slice warnings — pixelforge: slice fix-1: commit 73b68a5 (3 files)
+- 2026-12-01 masflow:checks success — slice fix-1: pixelforge: 1 slice checks passed
+- 2026-12-01 masflow success — slice fix-1: fix-1 closed (73b68a5, checks green, Human-requested); story close gates next: security + guard story_audit + tester in parallel
+- 2026-12-01 guard:story_audit warnings — story_audit HU1: approved, 0 critical, 3 info (DECISIONS wording #22/#25 quotes, #31 terse, #30 vs #33); AC1-AC16 proven; fix-1 clean
+- 2026-12-01 tester rejected — story close HU1: 124/124 green, no regressions, no acceptance configured; rejected only on AC16 having no PHPUnit test (document check by approved plan §3, proven by guard story_audit) -> accepted by orchestr…
+- 2026-12-01 security:story_audit warnings — HU1 story_audit approved (warnings): 15 files, no deps/CI/guardrail change, RC1-RC5 + guards hold with negative tests; composer/npm audit clean; 1 warning: secrets grep false positive at Pixelfo…
+- 2026-12-01 masflow needs_human — HU1 gates green (guard, security, tester AC16 accepted); merge-story denied by the permission system; Human merges masflow/HU1 into main or allows the command
 
 ## 5. Open Issues
 _Unresolved findings (one line each: gate, severity, file:line, required action) and questions for the Human._
 - researcher, warning (non-blocking, out of HU1 scope by Human decision), web/.github/workflows/tests.yml:22-38 — CI has no pgsql service while tests run on PostgreSQL (DECISIONS #19); documenter: add an Inbox card in Phase 6.
 - architect, info (non-blocking) — global `Http::preventStrayRequests()` in web/tests/TestCase.php deferred by Human decision; documenter: add an Inbox card in Phase 6.
 - guard plan_review, warning (blocks story close, not the slices), masflow.config.json projects[pixelforge] — no `test_groups`; Human adds `"test_groups": {"CAP-PROVIDER-01": ["tests/Feature/Pixelforge", "tests/Unit/Pixelforge"]}` once the test files exist, before the story-close tester runs.
-- guard plan_review, info — slice-6 `code_audit` input must include the six `Exceptions/*.php` files of slices 4-5 (orchestrator).
+- guard plan_review, info — slice-6 `code_audit` input must include the six `Exceptions/*.php` files of slices 4-5 (orchestrator). Done.
+- security story_audit, warning (Human decision) — secrets grep `PIXELFORGE_API_KEY=.+` matches the test regex at web/tests/Feature/Pixelforge/PixelforgeConfigTest.php:90 (false positive): tighten the check pattern in masflow.config.json or rewrite the regex in a later slice.
+- Residual risks (HU1, accepted): (a) PixelforgeError traces carry send() args (prompt, metadata, idempotency key) when zend.exception_ignore_args is off → HU3 logging decision, Inbox card; (b) Validation param/errors and providerCode unredacted/unbounded → HU3/HU5 truncate and escape; (c) base_url not scheme-checked; (d) redaction exact-match only; (e) response size unbounded, huge Retry-After not capped → HU3 job caps its wait; (f) preventStrayRequests only in PixelforgeClientTest, no fake PIXELFORGE_* in phpunit.xml → close before HU3.
