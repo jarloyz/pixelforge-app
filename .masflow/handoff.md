@@ -8,8 +8,8 @@ phase: 4
 status: awaiting_human
 current_slice: 1
 next_agent: executor_laravel
-next_task: "Commitear en main el scaffold (web/ y docs, sin web/.env) y volver a correr /masflow next"
-updated_by: human
+next_task: Commitear .masflow/events.jsonl y .masflow/handoff.md en main y volver a correr /masflow next (la rama se crea antes de registrar nada)
+updated_by: masflow
 updated_at: 2026-12-01
 ---
 # MAS-Flow Handoff
@@ -201,6 +201,9 @@ _Append-only, one short line per result, written by `masflow.py log`: `- <date> 
 - 2026-12-01 architect success — HU1 plan rev 2: D-k unset key fails fast (+DECISIONS #28), Why of #22/#25 verbatim, slice 6 typed-error trace test, slice 3 fallback removed; rows now #19-#33 (4: #29, 5: #30, 6: #31-#33); budgets estimated…
 - 2026-12-01 guard:plan_review success — plan_review HU1 rev 2 approved: W1 (D-k fail fast, row #28) and W2 (Why #22/#25 verbatim) resolved, rows #19-#33 consistent, traceability and budgets OK; 3 info (No-AC list, row order, #21 Why)
 - 2026-12-01 human needs_human — Human: scaffold not committed on main yet; branch masflow/HU1 not created, slice 1 not started
+- 2026-12-01 human success — Human re-ran /masflow next after the pending instruction to commit the scaffold on main; proceeding to create-branch and slice 1
+- 2026-12-01 masflow:create_branch needs_human — pixelforge: working tree has uncommitted changes to tracked files in web; commit or move them before starting the story
+- 2026-12-01 masflow needs_human — create-branch stopped: .masflow/events.jsonl and .masflow/handoff.md have uncommitted changes (written by the orchestrator's own log calls after the Human's commit)
 
 ## 5. Open Issues
 _Unresolved findings (one line each: gate, severity, file:line, required action) and questions for the Human._
