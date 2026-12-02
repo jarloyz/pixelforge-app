@@ -1,0 +1,4 @@
+# Example crontab line for the Laravel scheduler.
+# Add it to the crontab of <deploy-user> (crontab -e) and replace /path/to/pixelforge-app.
+# It runs the scheduler every minute, which runs generations:poll-stuck every minute.
+* * * * * cd /path/to/pixelforge-app/web && php artisan schedule:run >> /dev/null 2>&1
