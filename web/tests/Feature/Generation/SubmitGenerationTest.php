@@ -161,6 +161,58 @@ class SubmitGenerationTest extends TestCase
         $this->assertSame(GenerationStatus::Queued, $generation->refresh()->status);
     }
 
+    /**
+     * @return array<string, array{int, array<string, string>, array<string, mixed>, int}>
+     */
+    public static function redispatchDelays(): array
+    {
+        return [
+            '503 with retry-after 30' => [503, ['Retry-After' => '30'], ['error' => ['type' => 'api_error', 'code' => 'overloaded', 'message' => 'Busy']], 30],
+            'concurrency limit' => [429, [], ['error' => ['type' => 'rate_limit_error', 'code' => 'concurrency_limit_exceeded', 'message' => 'Too many']], 5],
+        ];
+    }
+
+    /**
+     * @param  array<string, string>  $headers
+     * @param  array<string, mixed>  $body
+     */
+    #[DataProvider('redispatchDelays')]
+    public function test_redispatch_stores_when_the_next_attempt_is_due(int $status, array $headers, array $body, int $delay): void
+    {
+        Http::fake([self::URL => Http::response($body, $status, $headers)]);
+        Queue::fake();
+        $this->travelTo(now()->startOfSecond());
+        $generation = Generation::factory()->create();
+
+        $this->submit($generation);
+
+        Queue::assertPushed(SubmitGeneration::class, fn (SubmitGeneration $job): bool => $job->delay === $delay);
+        $this->assertEquals(now()->addSeconds($delay), $generation->refresh()->next_submit_at);
+    }
+
+    public function test_a_second_job_for_the_same_row_sends_nothing_while_a_retry_is_scheduled(): void
+    {
+        Http::fake([self::URL => Http::response($this->accepted(), 202)]);
+        $generation = Generation::factory()->create(['next_submit_at' => now()->addMinutes(2)]);
+
+        $this->submit($generation);
+
+        Http::assertNothingSent();
+        $this->assertNull($generation->refresh()->provider_id);
+    }
+
+    public function test_the_scheduled_retry_itself_runs_when_it_is_due(): void
+    {
+        Http::fake([self::URL => Http::response($this->accepted(), 202)]);
+        $due = now()->addMinutes(2)->toImmutable();
+        $generation = Generation::factory()->create(['next_submit_at' => $due]);
+
+        (new SubmitGeneration($generation->id, 2, $due->getTimestamp()))->handle(app(ImageProvider::class));
+
+        Http::assertSentCount(1);
+        $this->assertNotNull($generation->refresh()->provider_id);
+    }
+
     public function test_fails_readably_after_5_attempts(): void
     {
         Http::fake([self::URL => Http::response($this->error('overloaded'), 503)]);
@@ -175,6 +227,27 @@ class SubmitGenerationTest extends TestCase
         $this->assertSame(GenerationStatus::Failed, $generation->status);
         $this->assertSame('submit_attempts_exhausted', $generation->error_code);
         $this->assertStringEndsWith('You were not charged.', (string) $generation->error_message);
+    }
+
+    public function test_does_not_fail_a_row_whose_submit_was_accepted_by_another_job(): void
+    {
+        $generation = Generation::factory()->create();
+        // While this job waits for its answer, another job's submit is accepted and stored.
+        Http::fake([self::URL => function () use ($generation) {
+            Generation::whereKey($generation->id)->update(['provider_id' => 'gen_accepted_elsewhere']);
+
+            return Http::response($this->error('overloaded'), 503);
+        }]);
+        Queue::fake();
+
+        $this->submit($generation, 5);
+
+        Queue::assertNothingPushed();
+        $generation->refresh();
+        $this->assertSame(GenerationStatus::Queued, $generation->status);
+        $this->assertSame('gen_accepted_elsewhere', $generation->provider_id);
+        $this->assertNull($generation->error_code);
+        $this->assertNull($generation->error_message);
     }
 
     public function test_concurrency_limit_requeues_without_spending_an_attempt(): void

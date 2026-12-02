@@ -7,14 +7,14 @@
 > Start a card with `/masflow <ID or title>`.
 
 ## In Progress
+- [HU4] Webhook: firma HMAC, inbox webhook_events, ApplyGenerationUpdate con transición y cobro · cap: CAP-GEN-02 · track: standard · docs/PLAN.md §4 · nota (HU1 close): los nombres de clase siguen docs/ARCHITECTURE.md donde difiera de PLAN.md solo si una decisión del Human lo dice (no decidido aquí) · nota (HU1 close): revisión de seguridad completa solo en HU4 · nota (2026-12-01, Human): historia B = HU4+HU5; nombres de docs/ARCHITECTURE.md (ApplyProviderUpdate) · nota (2026-12-01): historia B iniciada en rama masflow/HU4-HU5, track full
+- [HU5] Historial: lista con estado, estimado, costo real, imagen y error; polling en UI y en scheduler · cap: CAP-GEN-03 · track: standard · docs/PLAN.md §4 · nota (2026-12-01, Human): historia B = HU4+HU5; polling de la UI cada 3 s, generación atascada tras 2 min; registrar en DECISIONS · nota (2026-12-01): historia B iniciada en rama masflow/HU4-HU5, track full
 
 ## Blocked
 
 ## Ready
 
 ## Inbox
-- [HU4] Webhook: firma HMAC, inbox webhook_events, ApplyGenerationUpdate con transición y cobro · cap: CAP-GEN-02 · track: standard · docs/PLAN.md §4 · nota (HU1 close): los nombres de clase siguen docs/ARCHITECTURE.md donde difiera de PLAN.md solo si una decisión del Human lo dice (no decidido aquí) · nota (HU1 close): revisión de seguridad completa solo en HU4 · nota (2026-12-01, Human): historia B = HU4+HU5; nombres de docs/ARCHITECTURE.md (ApplyProviderUpdate)
-- [HU5] Historial: lista con estado, estimado, costo real, imagen y error; polling en UI y en scheduler · cap: CAP-GEN-03 · track: standard · docs/PLAN.md §4 · nota (2026-12-01, Human): historia B = HU4+HU5; polling de la UI cada 3 s, generación atascada tras 2 min; registrar en DECISIONS
 - [HU6] Deploy en subdominio aislado, con ~10 generaciones variadas · cap: CAP-OPS-01 · track: standard · docs/PLAN.md §4 y §5 · nota (2026-12-01, Human): historia C; el Human prepara el servidor en paralelo desde ya; HU7/HU8 solo si sobra tiempo
 - [HU7] (bonus) Reporte de admin por día UTC y usuario, comparado con /v1/usage · cap: CAP-ADMIN-01 · track: standard · docs/PLAN.md §4 · después de HU1–HU6
 - [HU8] (bonus) Saldos: comprar créditos, reserva del máximo estimado, bloqueo · cap: CAP-BILLING-02 · track: standard · docs/PLAN.md §4 · después de HU1–HU6

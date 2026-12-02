@@ -1,0 +1,41 @@
+# Slice 4 — History page with live status   (HU4-HU5 · pixelforge · Http + UI · risk: high)
+
+Paths under `/home/jarloyz/estudio/pixelforge-app/web`. TDD. Risk is high for owner scoping. core_architecture §4.1, §4.8; DECISIONS #10, #12, #60, #63, #64.
+
+- **Create/modify:**
+  - `app/Http/Controllers/GenerationController.php` — new `index(Request $request): Response`: Inertia `History` with one prop `generations` (list, see Prop). `store()` now redirects to `generations.index` with the same flash `status` (#64).
+  - `routes/web.php` — in the existing `['auth', 'verified']` group: `GET /history` → `index`, name `generations.index`.
+  - `resources/js/pages/History.vue` — the list and the polling (see Page).
+  - `resources/js/components/AppSidebar.vue` — add "History" to `mainNavItems` (Wayfinder `GenerationController.index()`, an icon from `@lucide/vue`).
+  - `tests/Feature/History/HistoryTest.php`
+  - `tests/Feature/Generation/GenerateTest.php` — only the redirect assertion of the successful `store` test(s): now `generations.index`.
+- **Read before editing:** `app/Http/Controllers/GenerationController.php`; `resources/js/pages/Generate.vue` (layout, breadcrumbs, `status` flash, Wayfinder imports); `resources/js/components/AppSidebar.vue`; `tests/Feature/Generation/GenerateTest.php` (Inertia assertion style).
+- **Prop `generations`:** the signed-in user's rows only (`where('user_id', $request->user()->id)`), `latest()` then `id` as tie-break, `limit(50)`. Each item, built in a private method of the controller:
+  - `id`, `status` (the enum value), `prompt`, `size`, `quality`, `reference_image_count` (int)
+  - `estimate_min`, `estimate_max`: `Money::fromNanodollars(...)->toDecimalString()`
+  - `charge`: decimal string when `charge_nanodollars` is not null, else null
+  - `image_url`, `image_url_expires_at` (ISO 8601 or null)
+  - `error_message` (null unless failed)
+  - `created_at`, `completed_at` (ISO 8601 or null)
+  - Not sent: `user_id`, `provider_id`, `rates`, `usage`, `cost_nanodollars`, `error_code`, `next_submit_at`.
+- **Page:**
+  - One card or row per generation: status badge (four distinct labels), prompt, size and quality, "Estimated: between $X and $Y", "Actual cost: $Z" when `charge` is set, "Not charged" when failed, the image when `image_url` is set (`<img>` with `loading="lazy"`, `referrerpolicy="no-referrer"`, `alt` = the prompt; on `@error` show "Image no longer available"), `error_message` when failed. Empty state with a link to Generate. The flash `status` is shown like on Generate.
+  - Provider and user text only through `{{ }}`. No `v-html` anywhere.
+  - Money: the strings are printed as received with a `$` prefix. No arithmetic, `Number()` or `parseFloat` on them.
+  - Polling: `hasPending` = any item `queued` or `processing`. While true, a `setInterval` of 3000 ms calls `router.reload({ only: ['generations'] })`; the interval is cleared when `hasPending` turns false and in `onBeforeUnmount`; it starts again if a pending item appears (`watch` on `hasPending`, `immediate`). Only one interval at a time.
+  - Run `./vendor/bin/sail artisan wayfinder:generate` for the new route; never write a URL by hand.
+- **Tests (`HistoryTest`; no outbound HTTP, so no `Http::fake()`):**
+  - `test_guest_is_redirected_to_login` (AC10)
+  - `test_lists_only_the_users_own_generations_newest_first` (AC10; another user's rows are absent)
+  - `test_item_shows_estimate_charge_image_and_error_as_strings` (AC10; a succeeded row gives `charge` `0.381887500`, estimates as 9-decimal strings, `image_url`; a failed row gives `charge` null and its `error_message`; a queued row gives nulls)
+  - `test_item_exposes_no_internal_fields` (the keys listed under "Not sent" are missing)
+  - `test_partial_reload_returns_only_generations` (AC11; request with headers `X-Inertia: true`, `X-Inertia-Version`, `X-Inertia-Partial-Component: History`, `X-Inertia-Partial-Data: generations`, or `reloadOnly` of the Inertia test helper if this version has it)
+  - `test_list_is_capped_at_50`
+  - `test_store_redirects_to_history` (AC10; lives in `GenerateTest` if simpler)
+- **Test infrastructure:** `Tests\TestCase` + `RefreshDatabase`; `User::factory()->create()` + `actingAs`; rows from `Generation::factory()->for($user)` with the states of slice 1 (`succeeded()`, `failed()`, `processing()`); `assertInertia(fn ($page) => $page->component('History')->has('generations', n) ...)`. `GenerateTest` store tests already use one `Http::fake()` and `Queue::fake()`: keep them.
+- **Invariants & edge cases:**
+  - The user id comes from the session only; no query parameter filters by user.
+  - The page has no polling when nothing is pending (AC11 is checked by hand: one request every 3 s in the network tab while pending, none after).
+  - The image URL is used as received; nothing is downloaded (#12).
+  - The controller formats; it computes no price (the charge was fixed in slice 2).
+- **Done when:** `HistoryTest` and `GenerateTest` are green, `./vendor/bin/sail npm run build` and the type check pass, and by hand a `[slow]` generation moves from queued to succeeded on the page without a manual refresh.

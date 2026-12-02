@@ -51,6 +51,7 @@ class SubmitGeneration implements ShouldQueue
     public function __construct(
         public string $generationId,
         public int $attempt = 1,
+        public ?int $dueAt = null,
     ) {}
 
     public function handle(ImageProvider $provider): void
@@ -58,6 +59,15 @@ class SubmitGeneration implements ShouldQueue
         $generation = Generation::find($this->generationId);
 
         if ($generation === null || $generation->status->isFinal() || $generation->provider_id !== null) {
+            return;
+        }
+
+        if ($this->anotherJobIsScheduled($generation)) {
+            Log::info('Generation submit skipped, another job is scheduled', [
+                'generation_id' => $this->generationId,
+                'attempt' => $this->attempt,
+            ]);
+
             return;
         }
 
@@ -112,6 +122,17 @@ class SubmitGeneration implements ShouldQueue
         $this->storeProviderId($generation, $providerId, $response['rates'] ?? null);
     }
 
+    /**
+     * The row says when the next job is due. A job that was not planned for that time (a duplicate from
+     * the poller or a stale one) sends nothing; the planned job carries the same time in $dueAt.
+     */
+    private function anotherJobIsScheduled(Generation $generation): bool
+    {
+        $next = $generation->next_submit_at;
+
+        return $next !== null && $next->isFuture() && $next->getTimestamp() !== $this->dueAt;
+    }
+
     private function storeProviderId(Generation $generation, string $providerId, mixed $rates): void
     {
         DB::transaction(function () use ($generation, $providerId, $rates): void {
@@ -143,8 +164,11 @@ class SubmitGeneration implements ShouldQueue
 
         $this->log('Generation submit waiting for provider capacity', $e->status, $e->providerCode);
 
-        self::dispatch($this->generationId, $this->attempt)
-            ->delay(max(min($e->retryAfter ?? 5, self::MAX_PROVIDER_WAIT_SECONDS), self::MIN_WAIT_SECONDS));
+        $delay = max(min($e->retryAfter ?? 5, self::MAX_PROVIDER_WAIT_SECONDS), self::MIN_WAIT_SECONDS);
+
+        $dueAt = $this->scheduleNext($generation, $delay);
+
+        self::dispatch($this->generationId, $this->attempt, $dueAt)->delay($delay);
     }
 
     private function retryLater(Generation $generation, ?int $status, ?string $providerCode, ?int $retryAfter): void
@@ -157,8 +181,26 @@ class SubmitGeneration implements ShouldQueue
 
         $this->log('Generation submit will be retried', $status, $providerCode);
 
-        self::dispatch($this->generationId, $this->attempt + 1)
-            ->delay(max(min($retryAfter ?? 0, self::MAX_PROVIDER_WAIT_SECONDS), min(2 ** $this->attempt, self::MAX_WAIT_SECONDS), self::MIN_WAIT_SECONDS));
+        $delay = max(min($retryAfter ?? 0, self::MAX_PROVIDER_WAIT_SECONDS), min(2 ** $this->attempt, self::MAX_WAIT_SECONDS), self::MIN_WAIT_SECONDS);
+
+        $dueAt = $this->scheduleNext($generation, $delay);
+
+        self::dispatch($this->generationId, $this->attempt + 1, $dueAt)->delay($delay);
+    }
+
+    /**
+     * Stores when the delayed job will run, so the stuck-generation poller does not start a second chain.
+     *
+     * @return int the due time (unix seconds) the delayed job must carry
+     */
+    private function scheduleNext(Generation $generation, int $delay): int
+    {
+        $due = now()->addSeconds($delay)->toImmutable();
+
+        $generation->next_submit_at = $due;
+        $generation->save();
+
+        return $due->getTimestamp();
     }
 
     private function markFailed(Generation $generation, string $errorCode, string $errorMessage, ?int $status): void
@@ -166,7 +208,8 @@ class SubmitGeneration implements ShouldQueue
         $failed = DB::transaction(function () use ($generation, $errorCode, $errorMessage): bool {
             $row = Generation::whereKey($generation->id)->lockForUpdate()->first();
 
-            if ($row === null || ! $row->status->canTransitionTo(GenerationStatus::Failed)) {
+            // A provider id means another job's submit was accepted: the provider's updates decide the end state.
+            if ($row === null || $row->provider_id !== null || ! $row->status->canTransitionTo(GenerationStatus::Failed)) {
                 return false;
             }
 

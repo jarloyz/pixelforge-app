@@ -42,6 +42,8 @@ class RequestGeneration
             'reference_images' => $referenceImages,
             'estimate_min_nanodollars' => $estimate['price_min']->nanodollars,
             'estimate_max_nanodollars' => $estimate['price_max']->nanodollars,
+            // The first job is on its way: the stuck-generation poller waits before sending another.
+            'next_submit_at' => now(),
         ]);
 
         SubmitGeneration::dispatch($generation->id);
