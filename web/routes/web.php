@@ -3,11 +3,9 @@
 use App\Http\Controllers\GenerationController;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/', 'Welcome')->name('home');
+Route::redirect('/', '/generate')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::inertia('dashboard', 'Dashboard')->name('dashboard');
-
     Route::get('generate', [GenerationController::class, 'create'])->name('generations.create');
     Route::get('history', [GenerationController::class, 'index'])->name('generations.index');
     Route::post('generations/estimate', [GenerationController::class, 'estimate'])
