@@ -1,0 +1,173 @@
+{
+  "masflow": 1,
+  "project_name": "pixelforge-app",
+  "human_language": "Spanish",
+  "state_dir": ".masflow",
+  "packs": [
+    "laravel"
+  ],
+  "runtimes": [
+    "claude-code"
+  ],
+  "git": {
+    "branch_prefix": "masflow/",
+    "main_branch": "main"
+  },
+  "budgets": {
+    "story_slices": 6,
+    "handoff_kb": 40,
+    "story_kb": 6,
+    "plan_kb": 12,
+    "slice_spec_kb": 6,
+    "log_line_chars": 240,
+    "active_rules": 30,
+    "active_rules_kb": 8
+  },
+  "gates": {
+    "guard_code_audit": "risk",
+    "hygiene": {
+      "no_track": true,
+      "closure_marker": true,
+      "blocked_incomplete": true,
+      "duplicate_id": true,
+      "parked_orphan": true,
+      "unmerged_branch": true,
+      "uncommitted_slice": true,
+      "board_text_loss": true
+    }
+  },
+  "parallel": {
+    "slices": 1
+  },
+  "projects": [
+    {
+      "name": "pixelforge",
+      "path": "web",
+      "description": "Take-home assessment: Laravel + Vue + Inertia app where users generate images through the Pixelforge API and are charged provider cost + 25%, exactly once.",
+      "notes": [
+        "Greenfield: `web/` is an empty directory. The first story (HU1) scaffolds the Laravel app into it (the installer needs `--force` or `composer create-project` on an existing empty directory); nothing at the repository root is moved or deleted. Starter: the official Laravel Vue starter kit (DECISIONS.md #0). It cannot start until the Human has run `git init`.",
+        "Sources of truth: `{workspace}/docs/SPEC.md` (assessment + Pixelforge API), `{workspace}/docs/ARCHITECTURE.md` (layers, event model, transition rule, tests), `{workspace}/docs/PLAN.md` (money maths, stories HU1-HU8, manual test table; in Spanish), `{workspace}/DECISIONS.md` (choices). Cite them instead of copying them. Paths in ARCHITECTURE.md (`app/Domain`, ...) are relative to `web/`. A slice that edits DECISIONS.md lists it as `../DECISIONS.md`.",
+        "A choice that is not in DECISIONS.md is the Human's: stop with `needs_human` instead of deciding. When a choice is made, DECISIONS.md is updated in the same slice.",
+        "Scope order: HU1-HU6 are required; HU7-HU8 (bonus) only start when everything else passes."
+      ],
+      "tests": {
+        "preflight": [
+          "Confirm `{project}/vendor/` exists and Sail is up (`cd {project} && ./vendor/bin/sail ps` lists `laravel.test` running). Otherwise STOP (`needs_human`), unless the current story is the one that scaffolds the app.",
+          "Read `{project}/phpunit.xml`: it must set `DB_CONNECTION=sqlite` + `DB_DATABASE=:memory:`, or `DB_DATABASE=testing` (Sail's isolated test database). Any other database: STOP (`needs_human`) - RefreshDatabase would wipe it."
+        ],
+        "full": "cd {project} && ./vendor/bin/sail test",
+        "file": "cd {project} && ./vendor/bin/sail test {file}",
+        "filter": "cd {project} && ./vendor/bin/sail test --filter={filter}",
+        "verify": "cd {project} && ./vendor/bin/sail test --log-junit storage/logs/junit.xml",
+        "junit": "{project}/storage/logs/junit.xml"
+      },
+      "checks": [
+        "cd {project} && ./vendor/bin/sail bin pint --test <slice PHP files, relative to the project>"
+      ],
+      "security_checks": [
+        "cd {project} && ./vendor/bin/sail composer audit --no-interaction --format=plain",
+        "cd {project} && ./vendor/bin/sail npm audit --omit=dev",
+        "cd {project} && git diff --name-only main...HEAD -- composer.json composer.lock package.json package-lock.json  (list changed dependency files; every added package must be justified in DECISIONS.md)",
+        "cd {project} && git grep -nE 'whsec_|PIXELFORGE_API_KEY=.+' -- . ':!docs' ':!.env.example'  (must print nothing: no secrets in the repository)"
+      ],
+      "slice_checks": [
+        {
+          "run": "cd {project} && ./vendor/bin/sail bin pint --test {files}",
+          "ext": [
+            ".php"
+          ],
+          "under": [
+            "app/",
+            "bootstrap/",
+            "config/",
+            "database/",
+            "routes/",
+            "tests/"
+          ]
+        }
+      ],
+      "acceptance": []
+    }
+  ],
+  "environment": [
+    "The workspace root `{workspace}` is the git repository (monorepo, main branch `main`); the Laravel app is `{workspace}/web`. The Human runs `git init`; until then no story can start.",
+    "There is NO PHP or Composer on the host (only Docker, Node and npm). Artisan/Composer/PHP/tests run through Laravel Sail: `cd {workspace}/web && ./vendor/bin/sail <artisan|composer|php|test|npm> ...`. Scaffolding without host PHP uses a Docker image (e.g. `docker run --rm -v \"$PWD\":/app -w /app laravel/installer` or the `laravel.build` script).",
+    "The Human reviews every diff and approves every commit: `commit-slice` asks for permission, and agents never push or merge to `main`. Present the slice diff before asking to commit it.",
+    "This repository will be public: never commit `.env`, API keys or `whsec_` secrets; no server hostnames, no details of the author's other projects or infrastructure, no personal email or phone in code, README or `.masflow/`.",
+    "Pixelforge keys and webhook secrets live only in `.env`. Tests never call Pixelforge: fake HTTP with `Http::fake()`.",
+    "The author must be able to explain every line in an interview: plain, explicit code over clever abstractions; no package that is not justified in DECISIONS.md."
+  ],
+  "command_guard": {
+    "blocked": [
+      "php",
+      "composer",
+      "phpunit",
+      "artisan",
+      "pest"
+    ],
+    "hint": "No PHP on the host. Run it through Sail from `web/`: `./vendor/bin/sail <artisan|composer|php|test> ...`."
+  },
+  "models": {
+    "planner": "fable",
+    "architect": "fable",
+    "researcher": "haiku",
+    "terminal_executor": "haiku",
+    "tester": "haiku",
+    "guard": "sonnet",
+    "fixer": "fable",
+    "documenter": "sonnet",
+    "security": "fable"
+  },
+  "disabled_agents": [
+    "executor_filament"
+  ],
+  "claude_code": {
+    "permissions": {
+      "allow": [
+        "Bash({masflow} status:*)",
+        "Bash({masflow} check:*)",
+        "Bash({masflow} stats:*)",
+        "Bash({masflow} log:*)",
+        "Bash({masflow} related-tests:*)",
+        "Bash({masflow} checks:*)",
+        "Bash({masflow} git create-branch:*)",
+        "Bash({masflow} verify:*)",
+        "Bash({masflow} archive-story:*)",
+        "Bash({masflow} hygiene)",
+        "Bash({masflow} hygiene --json)",
+        "Bash(git status:*)",
+        "Bash(git diff:*)",
+        "Bash(git log:*)",
+        "Bash(git show:*)",
+        "Bash(git branch:*)",
+        "Bash(./vendor/bin/sail test:*)",
+        "Bash(./vendor/bin/sail bin pint:*)",
+        "Bash(./vendor/bin/sail ps:*)"
+      ],
+      "deny": [
+        "Bash({masflow} verify --accept-baseline:*)",
+        "Bash({masflow} git push-branch:*)",
+        "Bash({masflow} git merge-story:*)",
+        "Bash(git push:*)",
+        "Bash(git reset --hard:*)",
+        "Bash(git clean:*)",
+        "Bash(./vendor/bin/sail artisan migrate:fresh:*)",
+        "Bash(./vendor/bin/sail artisan db:wipe:*)",
+        "Bash(*masflow* hygiene-accept*)",
+        "Bash(*masflow* hygiene-override*)",
+        "Edit(/{workspace}/.masflow/hygiene_baseline.json)",
+        "Write(/{workspace}/.masflow/hygiene_baseline.json)",
+        "Edit(/{workspace}/.masflow/board_snapshot.json)",
+        "Write(/{workspace}/.masflow/board_snapshot.json)"
+      ]
+    }
+  },
+  "mode_models": {
+    "guard": {
+      "plan_review": "fable"
+    },
+    "researcher": {
+      "survey": "sonnet"
+    }
+  }
+}

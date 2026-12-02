@@ -1,0 +1,9 @@
+# MAS-Flow: the methodology is a separate repository, and the generated
+# Claude Code files contain absolute local paths. Keep both out of this repo.
+/MAS-Flow/
+/.claude/
+
+# Secrets
+.env
+.env.*
+!.env.example
