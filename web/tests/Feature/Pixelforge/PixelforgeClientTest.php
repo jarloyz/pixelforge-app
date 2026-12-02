@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Pixelforge;
 
+use App\Infrastructure\Pixelforge\Exceptions\ConcurrencyLimited;
+use App\Infrastructure\Pixelforge\Exceptions\ContentPolicy;
+use App\Infrastructure\Pixelforge\Exceptions\DailyLimit;
+use App\Infrastructure\Pixelforge\Exceptions\Overloaded;
 use App\Infrastructure\Pixelforge\Exceptions\PixelforgeError;
+use App\Infrastructure\Pixelforge\Exceptions\RateLimited;
+use App\Infrastructure\Pixelforge\Exceptions\Validation;
 use App\Infrastructure\Pixelforge\PixelforgeClient;
 use GuzzleHttp\Exception\TransferException;
 use Illuminate\Http\Client\ConnectionException;
@@ -576,5 +582,297 @@ class PixelforgeClientTest extends TestCase
         foreach (['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'] as $level) {
             Log::shouldNotHaveReceived($level);
         }
+    }
+
+    /**
+     * An error body shaped as docs/SPEC.md.
+     *
+     * @param  array<string, mixed>  $extra
+     * @return array{error: array<string, mixed>}
+     */
+    private function errorBody(string $code, string $message = 'Provider message', array $extra = []): array
+    {
+        return ['error' => array_merge(['type' => 'x', 'code' => $code, 'message' => $message], $extra)];
+    }
+
+    /**
+     * @param  array<string, string>  $headers
+     */
+    private function fakeError(int $status, string $code, array $headers = []): void
+    {
+        Http::fake(['*' => Http::response($this->errorBody($code), $status, $headers)]);
+    }
+
+    private function catchError(): PixelforgeError
+    {
+        try {
+            (new PixelforgeClient)->getGeneration('gen_1');
+        } catch (PixelforgeError $e) {
+            return $e;
+        }
+
+        $this->fail('PixelforgeError was not thrown');
+    }
+
+    public function test_rate_limit_exceeded_throws_rate_limited_with_retry_after(): void
+    {
+        $this->fakeError(429, 'rate_limit_exceeded', ['Retry-After' => '7']);
+
+        $e = $this->catchError();
+
+        $this->assertSame(RateLimited::class, $e::class);
+        $this->assertSame(7, $e->retryAfter);
+        $this->assertSame(429, $e->status);
+        $this->assertSame('rate_limit_exceeded', $e->providerCode);
+    }
+
+    public function test_concurrency_limit_exceeded_throws_concurrency_limited(): void
+    {
+        $this->fakeError(429, 'concurrency_limit_exceeded', ['Retry-After' => '5']);
+
+        $e = $this->catchError();
+
+        $this->assertSame(ConcurrencyLimited::class, $e::class);
+        $this->assertNotInstanceOf(RateLimited::class, $e);
+        $this->assertSame(5, $e->retryAfter);
+    }
+
+    public function test_daily_limit_exceeded_throws_daily_limit(): void
+    {
+        $this->fakeError(429, 'daily_limit_exceeded');
+
+        $e = $this->catchError();
+
+        $this->assertSame(DailyLimit::class, $e::class);
+        $this->assertSame(429, $e->status);
+    }
+
+    public function test_overloaded_throws_overloaded_with_retry_after(): void
+    {
+        $this->fakeError(503, 'overloaded', ['Retry-After' => '2']);
+
+        $e = $this->catchError();
+
+        $this->assertSame(Overloaded::class, $e::class);
+        $this->assertSame(2, $e->retryAfter);
+        $this->assertSame(503, $e->status);
+    }
+
+    /**
+     * @return array<string, array{int, string, class-string<PixelforgeError>, string|null, int|null}>
+     */
+    public static function retryAfterValues(): array
+    {
+        $codes = [
+            ['rate_limit_exceeded', 429, RateLimited::class],
+            ['concurrency_limit_exceeded', 429, ConcurrencyLimited::class],
+            ['overloaded', 503, Overloaded::class],
+        ];
+        $values = [
+            "'7'" => ['7', 7],
+            "'0'" => ['0', 0],
+            "'007'" => ['007', 7],
+            'missing' => [null, null],
+            'empty' => ['', null],
+            "'-1'" => ['-1', null],
+            "'+5'" => ['+5', null],
+            "'1.5'" => ['1.5', null],
+            "'7s'" => ['7s', null],
+            'http date' => ['Wed, 21 Oct 2026 07:28:00 GMT', null],
+        ];
+
+        $rows = [];
+        foreach ($codes as [$code, $status, $class]) {
+            foreach ($values as $label => [$header, $expected]) {
+                $rows["{$code} {$label}"] = [$status, $code, $class, $header, $expected];
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  class-string<PixelforgeError>  $class
+     */
+    #[DataProvider('retryAfterValues')]
+    public function test_retry_after_is_an_integer_only_when_digits_only(int $status, string $code, string $class, ?string $header, ?int $expected): void
+    {
+        $this->fakeError($status, $code, $header === null ? [] : ['Retry-After' => $header]);
+
+        $e = $this->catchError();
+
+        $this->assertSame($class, $e::class);
+        $this->assertSame($expected, $e->retryAfter);
+    }
+
+    public function test_huge_retry_after_is_a_positive_integer(): void
+    {
+        $this->fakeError(429, 'rate_limit_exceeded', ['Retry-After' => '99999999999999999999']);
+
+        $e = $this->catchError();
+
+        $this->assertSame(RateLimited::class, $e::class);
+        $this->assertTrue(is_int($e->retryAfter));
+        $this->assertGreaterThan(0, $e->retryAfter);
+    }
+
+    public function test_validation_failed_exposes_param_and_errors(): void
+    {
+        $errors = ['size' => ['The size must be one of: 1024x1024, 1536x1024, 1024x1536.']];
+        Http::fake(['*' => Http::response($this->errorBody(
+            'validation_failed',
+            'The selected size is invalid.',
+            ['type' => 'invalid_request_error', 'param' => 'size', 'errors' => $errors],
+        ), 422)]);
+
+        $e = $this->catchError();
+
+        $this->assertSame(Validation::class, $e::class);
+        $this->assertSame('size', $e->param);
+        $this->assertSame($errors, $e->errors);
+        $this->assertSame(422, $e->status);
+        $this->assertSame('The selected size is invalid.', $e->getMessage());
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function validationWithoutDetails(): array
+    {
+        return [
+            'both absent' => [[]],
+            'param is a number' => [['param' => 12]],
+            'errors is a string' => [['errors' => 'bad']],
+            'errors is null' => [['errors' => null]],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $extra
+     */
+    #[DataProvider('validationWithoutDetails')]
+    public function test_validation_failed_without_param_or_errors_uses_defaults(array $extra): void
+    {
+        Http::fake(['*' => Http::response($this->errorBody('validation_failed', 'Invalid.', $extra), 422)]);
+
+        $e = $this->catchError();
+
+        $this->assertSame(Validation::class, $e::class);
+        $this->assertNull($e->param);
+        $this->assertSame([], $e->errors);
+        $this->assertSame('Invalid.', $e->getMessage());
+    }
+
+    public function test_content_policy_violation_throws_content_policy(): void
+    {
+        $this->fakeError(400, 'content_policy_violation');
+
+        $e = $this->catchError();
+
+        $this->assertSame(ContentPolicy::class, $e::class);
+        $this->assertSame(400, $e->status);
+    }
+
+    /**
+     * @return array<string, array{int, string, class-string<PixelforgeError>, bool}>
+     */
+    public static function mappedCodes(): array
+    {
+        return [
+            'rate_limit_exceeded' => [429, 'rate_limit_exceeded', RateLimited::class, true],
+            'concurrency_limit_exceeded' => [429, 'concurrency_limit_exceeded', ConcurrencyLimited::class, false],
+            'daily_limit_exceeded' => [429, 'daily_limit_exceeded', DailyLimit::class, true],
+            'overloaded' => [503, 'overloaded', Overloaded::class, false],
+            'validation_failed' => [422, 'validation_failed', Validation::class, true],
+            'content_policy_violation' => [400, 'content_policy_violation', ContentPolicy::class, false],
+        ];
+    }
+
+    /**
+     * Runs the call through getGeneration or createGeneration, so both entry points are covered.
+     */
+    private function callAndCatch(bool $viaGet): PixelforgeError
+    {
+        try {
+            $viaGet
+                ? (new PixelforgeClient)->getGeneration('gen_1')
+                : (new PixelforgeClient)->createGeneration(['prompt' => 'x'], 'uuid-123');
+        } catch (PixelforgeError $e) {
+            return $e;
+        }
+
+        $this->fail('PixelforgeError was not thrown');
+    }
+
+    /**
+     * @param  class-string<PixelforgeError>  $class
+     */
+    #[DataProvider('mappedCodes')]
+    public function test_typed_errors_expose_status_code_and_message(int $status, string $code, string $class, bool $viaGet): void
+    {
+        Http::fake(['*' => Http::response($this->errorBody($code, 'Message for '.$code), $status)]);
+
+        $e = $this->callAndCatch($viaGet);
+
+        $this->assertSame($class, $e::class);
+        $this->assertInstanceOf(PixelforgeError::class, $e);
+        $this->assertSame($status, $e->status);
+        $this->assertSame($code, $e->providerCode);
+        $this->assertSame('Message for '.$code, $e->getMessage());
+    }
+
+    /**
+     * @return array<string, array{int, string, string}>
+     */
+    public static function unknownCodes(): array
+    {
+        return [
+            '429 some_new_limit' => [429, 'some_new_limit', '{"error":{"code":"some_new_limit","message":"m"}}'],
+            '503 maintenance' => [503, 'maintenance', '{"error":{"code":"maintenance","message":"m"}}'],
+            '503 html' => [503, '', '<html>down</html>'],
+        ];
+    }
+
+    #[DataProvider('unknownCodes')]
+    public function test_errors_are_chosen_by_code_not_by_status(int $status, string $code, string $rawBody): void
+    {
+        Http::fake(['*' => Http::response($rawBody, $status, ['Retry-After' => '3'])]);
+
+        $e = $this->catchError();
+
+        $this->assertSame(PixelforgeError::class, $e::class);
+        $this->assertSame($status, $e->status);
+        $this->assertSame($code === '' ? null : $code, $e->providerCode);
+    }
+
+    /**
+     * @param  class-string<PixelforgeError>  $class
+     */
+    #[DataProvider('mappedCodes')]
+    public function test_typed_failures_send_exactly_one_request(int $status, string $code, string $class, bool $viaGet): void
+    {
+        $this->fakeError($status, $code, ['Retry-After' => '1']);
+
+        $e = $this->callAndCatch($viaGet);
+
+        $this->assertSame($class, $e::class);
+        $this->assertCount(1, Http::recorded());
+    }
+
+    public function test_typed_error_message_never_contains_the_api_key(): void
+    {
+        Http::fake(['*' => Http::response(
+            $this->errorBody('rate_limit_exceeded', 'Slow down '.self::KEY.' now'),
+            429,
+            ['Retry-After' => '7'],
+        )]);
+
+        $e = $this->catchError();
+
+        $this->assertSame(RateLimited::class, $e::class);
+        $this->assertSame('Slow down [redacted] now', $e->getMessage());
+        $this->assertStringNotContainsString(self::KEY, $e->getMessage());
+        $this->assertStringNotContainsString(self::KEY, print_r($e->getTrace(), true));
+        $this->assertNull($e->getPrevious());
     }
 }

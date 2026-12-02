@@ -4,11 +4,18 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Pixelforge;
 
+use App\Infrastructure\Pixelforge\Exceptions\ConcurrencyLimited;
+use App\Infrastructure\Pixelforge\Exceptions\ContentPolicy;
+use App\Infrastructure\Pixelforge\Exceptions\DailyLimit;
+use App\Infrastructure\Pixelforge\Exceptions\Overloaded;
 use App\Infrastructure\Pixelforge\Exceptions\PixelforgeError;
+use App\Infrastructure\Pixelforge\Exceptions\RateLimited;
+use App\Infrastructure\Pixelforge\Exceptions\Validation;
 use GuzzleHttp\Exception\TransferException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 final class PixelforgeClient
@@ -82,7 +89,22 @@ final class PixelforgeClient
                 ? $this->redact($error['message'])
                 : 'Pixelforge request failed (HTTP '.$status.')';
 
-            throw new PixelforgeError($message, $status, $code);
+            // Chosen by the provider code, never by the status: three different errors share 429.
+            throw match ($code) {
+                'rate_limit_exceeded' => new RateLimited($message, $status, $code, $this->retryAfter($response)),
+                'concurrency_limit_exceeded' => new ConcurrencyLimited($message, $status, $code, $this->retryAfter($response)),
+                'overloaded' => new Overloaded($message, $status, $code, $this->retryAfter($response)),
+                'daily_limit_exceeded' => new DailyLimit($message, $status, $code),
+                'content_policy_violation' => new ContentPolicy($message, $status, $code),
+                'validation_failed' => new Validation(
+                    $message,
+                    $status,
+                    $code,
+                    is_string($error['param'] ?? null) ? $error['param'] : null,
+                    is_array($error['errors'] ?? null) ? $error['errors'] : [],
+                ),
+                default => new PixelforgeError($message, $status, $code),
+            };
         }
 
         // A generation is a JSON object: anything else in a 2xx answer is not what the API documents.
@@ -93,6 +115,17 @@ final class PixelforgeClient
         }
 
         return $decoded;
+    }
+
+    /**
+     * Seconds from the Retry-After header, only when it is digits only ('0' is 0, '007' is 7).
+     * A date, a sign, a decimal, an empty or a missing header gives null: the caller picks its own wait.
+     */
+    private function retryAfter(Response $response): ?int
+    {
+        $value = $response->header('Retry-After');
+
+        return ctype_digit($value) ? (int) $value : null;
     }
 
     /**
