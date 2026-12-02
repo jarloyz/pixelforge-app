@@ -9,7 +9,7 @@ status: in_progress
 current_slice: null
 next_agent: documenter
 next_task: Phase 6 (light) for HU6
-updated_by: masflow
+updated_by: documenter
 updated_at: 2026-12-01
 ---
 # MAS-Flow Handoff
@@ -59,6 +59,9 @@ _Append-only, one short line per result, written by `masflow.py log`: `- <date> 
 - 2026-12-01 executor success — slice fix-1: story C fix-1: README image php84 (verified), read -rs key, chmod 600 + non-root, log mailer at debug noted, cite #66
 - 2026-12-01 masflow:commit_slice warnings — pixelforge: slice fix-1: commit e6dfe44 (3 files)
 - 2026-12-01 masflow success — slice fix-1: story C fix-1 closed (e6dfe44, docs only, image verified); gates green; merging with git
+- 2026-12-01 masflow:verify success — verify green: 0 regression(s), 0 unattributed failure(s) across 1 project(s)
+- 2026-12-01 documenter success — HU6 consolidated: 5 state files updated, R9 added, 3 Inbox cards, HU6 and CI-PGSQL moved to Done
+- 2026-12-01 masflow:archive_story needs_human — archive refused: 1 hygiene finding(s) block story HU6
 
 ## 5. Open Issues
 _Unresolved findings (one line each: gate, severity, file:line, required action) and questions for the Human._

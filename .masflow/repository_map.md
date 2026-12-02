@@ -7,12 +7,16 @@
 ## workspace — docs and state
 - `docs/` (repo root) — SPEC.md (assessment + Pixelforge API), ARCHITECTURE.md (layers, data, transition rule, tests), PLAN.md (money maths, HU1-HU8; Spanish).
 - `DECISIONS.md` (repo root) — numbered choices; updated in the same slice as the choice.
+- `README.md` (repo root) — project overview, local run and deploy steps.
+- `docs/MANUAL_TESTS.md` — manual production test table.
+- `deploy/` (repo root) — supervisor and cron examples for the queue worker and scheduler.
+- `.github/workflows/` (repo root) — CI (`tests.yml`, PostgreSQL 18, PHP 8.5, `working-directory: web`).
 - `.masflow/` (repo root) — pipeline state; `MAS-Flow/` — methodology.
 
 ## pixelforge — tooling and environment
 - `compose.yaml` — Sail services `laravel.test` (PHP 8.5) and `pgsql` (postgres:18-alpine); no queue worker or scheduler service.
 - `composer.json`, `package.json`, `vite.config.ts`, `pint.json`, `phpunit.xml` — build, lint and test config; `composer test` runs pint, phpstan, artisan test.
-- `.github/workflows/tests.yml` — CI.
+- CI lives at the repo root (`.github/workflows/`), not under `web/`.
 - `bootstrap/app.php` — registers web routes, console and `/up`; middleware stack.
 - `config/` — app, auth, cache, database, filesystems, fortify, inertia, logging, mail, queue, services (with `pixelforge` key), session.
 

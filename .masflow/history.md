@@ -41,3 +41,12 @@
 - **Rejections:** checks 0; tester 0; guard 0 blocking (2 info, 1 DECISIONS wording warning); security 0 critical (2 warnings W1 W2 + 4 info, fixed in fix-1/fix-2). Orchestrator: a combined `log` call recorded only one slice (R7).
 - **Pending Human:** #52 webhook throttle before deploy; #58, #59, #61, #62, #63, #64; manual check of /history 3 s polling.
 - **SRP smells:** none.
+
+## HU6 — Deploy preparation, story C (2026-12-01)
+- **Capability:** CAP-OPS-01 · **Track / Option:** standard, light process · **Slices:** 3 + fix-1 · **Projects:** pixelforge
+- **Outcome:** the repo is ready to deploy: README (deploy steps), `docs/MANUAL_TESTS.md`, `deploy/` examples (supervisor with 1 queue process, cron), `.env.example` comments, and CI moved to the repo root on PostgreSQL 18 and PHP 8.5. Docs and config only, no code. Merged into main (merge "Merge story C (HU6)"; branch commits ec92170, 7534c3b, a47d7df, e6dfe44; nothing pushed). The deploy itself, ~10 production generations and the reconciliation remain a Human task (AC9).
+- **Decisions:** Human H1-H6 recorded as DECISIONS #65-#71: CI at root with `working-directory: web`; production logs `daily` at `warning`; webhook keeps no throttle (#52 confirmed); one supervisor queue process; open registration with one shared key and `MAIL_MAILER=log` accepted for the review period.
+- **Files (pixelforge):** created `README.md`, `docs/MANUAL_TESTS.md`, `deploy/` examples, `.github/workflows/tests.yml` (root); deleted `web/.github/workflows/tests.yml`; modified `web/.env.example`, `DECISIONS.md`.
+- **Rejections:** checks 0 (not configured for docs); guard 0 blocking (2 info); security 0 critical (W1 README named a non-existent Docker image, plus 4 info; fixed in fix-1: existing image, key read without shell history, .env chmod 600 and non-root, log mailer note, cite #66).
+- **Pending Human:** deploy and manual tests; `web/.github/dependabot.yml` is not read by GitHub; publish hygiene before making the repo public.
+- **SRP smells:** none.

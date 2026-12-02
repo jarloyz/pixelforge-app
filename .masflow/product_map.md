@@ -151,13 +151,13 @@
 ## OPS
 
 ### CAP-OPS-01 — Isolated public deploy
-- **Area:** OPS · **Status:** planned · **Project(s):** pixelforge
+- **Area:** OPS · **Status:** ready to deploy (repo-side prep merged; not yet deployed) · **Project(s):** pixelforge
 - **User value:** the reviewer can use the app online with ~10 varied generations already present.
-- **Entry points:** processes `queue:work` and `schedule:run` (A:113, C:9).
-- **Components:** none yet; W/compose.yaml has only `laravel.test` and `pgsql`.
-- **Data & integrations:** host choice (A:111, P:3 vs S:31).
+- **Entry points:** `README.md` (deploy steps), `docs/MANUAL_TESTS.md`, `deploy/` (supervisor and cron examples), `.github/workflows/tests.yml` (CI at repo root); processes `queue:work` and `schedule:run` (A:113, C:9).
+- **Components:** `deploy/` examples, root CI on PostgreSQL 18 and PHP 8.5; W/compose.yaml has only `laravel.test` and `pgsql` (dev).
+- **Data & integrations:** production host chosen by the Human; DECISIONS #65-#71.
 - **Stories:** HU6 (required) · **Docs/plans:** P:83-88, A:111-114, C:12, S:31-33.
-- **Gaps & risks:** deploy host has no DECISIONS entry; compose lacks worker and scheduler (C:9).
+- **Gaps & risks:** deploy, ~10 production generations and reconciliation are a Human task; CI green run pending first push; `web/.github/dependabot.yml` not read by GitHub; compose lacks worker and scheduler (dev, MAP-2).
 
 ## ADMIN
 

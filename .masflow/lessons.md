@@ -15,6 +15,7 @@ _Format: `- R<n> [roles: executor, guard] <one imperative, checkable sentence> (
 - R6 [roles: architect, security] Laravel `throttle` middleware without a prefix shares one per-user counter across routes: give each throttled route its own prefix (HU2-HU3)
 - R7 [roles: orchestrator] One `masflow log` call records only one `--slice`: close one slice and open the next in separate calls (HU4-HU5)
 - R8 [roles: executor] A duplicate-guard field (e.g. next_submit_at) must be set when the first job is dispatched, not only on retries (HU4-HU5)
+- R9 [roles: executor, architect] Verify any external artifact name (Docker image, package, action) exists before writing it into docs or config (HU6)
 
 ## Escapes
 _Defects no gate caught (verify regressions, bugs found by the Human): `- <date> <test or symptom> — story HU-XXX — missed by: <gate> — why — action: <CHECK-n | R<n> | test group | none>`._
@@ -38,3 +39,4 @@ _One line per rejection: `- <date> HU-XXX slice N — <gate>: <cause>`._
 - 2026-12-01 HU4-HU5 story close — security: second submit chain under queue backlog because the guard field was set only on retries (R8); also no negative test for https-only image_url; fixed in fix-1
 - 2026-12-01 HU4-HU5 story close — guard: sign-before-decode ordering untested, DECISIONS #62/#44 wording; fixed in fix-1/fix-2
 - 2026-12-01 HU4-HU5 fix-1 — security: markFailed ignored an accepted submit (provider_id); fixed in fix-2
+- 2026-12-01 HU6 story close — security: README named a non-existent Docker image (laravelsail/php85-composer) (R9); fixed in fix-1

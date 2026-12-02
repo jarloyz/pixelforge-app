@@ -13,14 +13,15 @@
 ## Ready
 
 ## Inbox
-- [HU6] Deploy en subdominio aislado, con ~10 generaciones variadas · cap: CAP-OPS-01 · track: standard · docs/PLAN.md §4 y §5 · nota (2026-12-01, Human): historia C; el Human prepara el servidor en paralelo desde ya; HU7/HU8 solo si sobra tiempo
+- [DEPLOY-PROD] El Human despliega siguiendo el README y ejecuta docs/MANUAL_TESTS.md (~10 generaciones y conciliación) · cap: CAP-OPS-01 · track: fast · from HU6
+- [DEPENDABOT] web/.github/dependabot.yml no lo lee GitHub: moverlo a la raíz con directory /web o borrarlo · cap: CAP-OPS-01 · track: fast · from HU6
+- [PUBLISH-HYGIENE] Antes de hacer público el repo: decidir sobre el email de autor en los commits y las rutas locales absolutas en .masflow y archive · cap: CAP-OPS-01 · track: fast · from HU6
 - [HU7] (bonus) Reporte de admin por día UTC y usuario, comparado con /v1/usage · cap: CAP-ADMIN-01 · track: standard · docs/PLAN.md §4 · después de HU1–HU6
 - [HU8] (bonus) Saldos: comprar créditos, reserva del máximo estimado, bloqueo · cap: CAP-BILLING-02 · track: standard · docs/PLAN.md §4 · después de HU1–HU6
 - [MAP-1] Starter kit: `verified` middleware en dashboard/settings sin verificación de email habilitada, y User referencia campos two_factor_* sin migración · cap: CAP-SHELL-01 · track: fast · decidir si se quita o se habilita (config/fortify.php:145-148, routes/web.php:7-9)
 - [MAP-2] compose.yaml solo tiene laravel.test y pgsql; core_architecture.md:9 lista worker de cola y scheduler · cap: CAP-OPS-01 · track: standard · alinear antes de HU3/HU5
 - [IDEA-2] Endpoints del cliente fuera de HU1: `GET /v1/pricing` (HU2/HU3), `GET /v1/usage` (HU7), `GET /v1/generations` (lista) · cap: CAP-PROVIDER-01 · track: standard · from HU1 · nota (2026-12-01): track asignado por el Human al cerrar HU1
 - [IDEA-3] Alinear docs con HU1: docs/PLAN.md §4 HU1 y product_map CAP-PROVIDER-01 listan 5 errores tipados, sin `ConcurrencyLimited` ni la base `PixelforgeError` · cap: CAP-PROVIDER-01 · track: fast · from HU1
-- [CI-PGSQL] web/.github/workflows/tests.yml no tiene servicio pgsql mientras los tests corren sobre PostgreSQL (DECISIONS #19) · cap: CAP-OPS-01 · track: fast · from HU1
 - [SECRETS-GREP] El check determinista de secretos `PIXELFORGE_API_KEY=.+` coincide con el regex del test en web/tests/Feature/Pixelforge/PixelforgeConfigTest.php:90 (falso positivo); el Human afina el patrón en masflow.config.json · cap: CAP-PROVIDER-01 · track: fast · from HU1
 - [CONFIG-TESTGROUPS] Tarea del Human: añadir en masflow.config.json `test_groups` `CAP-PROVIDER-01` → [tests/Feature/Pixelforge, tests/Unit/Pixelforge] · cap: CAP-PROVIDER-01 · track: fast · from HU1
 - [DECISIONS-WORDING] DECISIONS.md: filas #22/#25 con el Why citado literal, #31 con Why escueto, redacción de #30 vs #33 · cap: CAP-PROVIDER-01 · track: fast · from HU1 (guard story_audit, info)
@@ -34,6 +35,8 @@
 
 ## Done
 _Most recent first; keep the last 20 (full record in history.md)._
+- [HU6] Deploy en subdominio aislado, con ~10 generaciones variadas · cap: CAP-OPS-01 · track: standard · docs/PLAN.md §4 y §5 · nota (2026-12-01, Human): historia C; el Human prepara el servidor en paralelo desde ya; HU7/HU8 solo si sobra tiempo · nota (2026-12-01): la preparación del repo está mergeada a main (README, docs/MANUAL_TESTS.md, deploy/, CI en la raíz sobre PostgreSQL, DECISIONS #65-#71); el deploy es tarea del Human (ver DEPLOY-PROD); ver history.md
+- [CI-PGSQL] web/.github/workflows/tests.yml no tiene servicio pgsql mientras los tests corren sobre PostgreSQL (DECISIONS #19) · cap: CAP-OPS-01 · track: fast · from HU1 · nota (2026-12-01): hecha dentro de HU6 (CI movido a la raíz con servicio PostgreSQL 18); ver history.md
 - [HU4] Webhook: firma HMAC, inbox webhook_events, ApplyGenerationUpdate con transición y cobro · cap: CAP-GEN-02 · track: standard · docs/PLAN.md §4 · nota (HU1 close): los nombres de clase siguen docs/ARCHITECTURE.md donde difiera de PLAN.md solo si una decisión del Human lo dice (no decidido aquí) · nota (HU1 close): revisión de seguridad completa solo en HU4 · nota (2026-12-01, Human): historia B = HU4+HU5; nombres de docs/ARCHITECTURE.md (ApplyProviderUpdate) · nota (2026-12-01): historia B iniciada en rama masflow/HU4-HU5, track full · nota (2026-12-01): historia B mergeada a main (merge a87d7a1); ver history.md
 - [HU5] Historial: lista con estado, estimado, costo real, imagen y error; polling en UI y en scheduler · cap: CAP-GEN-03 · track: standard · docs/PLAN.md §4 · nota (2026-12-01, Human): historia B = HU4+HU5; polling de la UI cada 3 s, generación atascada tras 2 min; registrar en DECISIONS · nota (2026-12-01): historia B iniciada en rama masflow/HU4-HU5, track full · nota (2026-12-01): historia B mergeada a main (merge a87d7a1); ver history.md
 - [HU2] Dinero: Money (nanodólares), PricingService estimate/actual/markup, tests primero · cap: CAP-BILLING-01 · track: standard · docs/PLAN.md §2 y §4 · nota (2026-12-01, Human): plazo total 4 h; se ejecuta junto con HU3 como historia A (HU2+HU3), proceso ligero · nota (2026-12-01, Human): tarifas decimales → nanodólares con aritmética entera propia, sin paquete (no brick/math); registrar en DECISIONS en el primer slice · nota (2026-12-01): historia A iniciada en rama masflow/HU2-HU3, track full · nota (2026-12-01): historia A mergeada a main por el Human (merge 234bc80); ver history.md
