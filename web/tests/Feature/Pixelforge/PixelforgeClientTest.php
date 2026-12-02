@@ -6,8 +6,13 @@ namespace Tests\Feature\Pixelforge;
 
 use App\Infrastructure\Pixelforge\Exceptions\PixelforgeError;
 use App\Infrastructure\Pixelforge\PixelforgeClient;
+use GuzzleHttp\Exception\TransferException;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\Client\StrayRequestException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -341,5 +346,235 @@ class PixelforgeClientTest extends TestCase
 
         $this->assertEquals(5, $options['connect_timeout']);
         $this->assertEquals(15, $options['timeout']);
+    }
+
+    /**
+     * @return array<string, array{int, string}>
+     */
+    public static function nonJsonErrorBodies(): array
+    {
+        return [
+            '500 html' => [500, '<html>oops</html>'],
+            '502 empty' => [502, ''],
+        ];
+    }
+
+    #[DataProvider('nonJsonErrorBodies')]
+    public function test_non_json_error_body_gives_null_code_and_fixed_message(int $status, string $rawBody): void
+    {
+        Http::fake(['*' => Http::response($rawBody, $status)]);
+
+        try {
+            (new PixelforgeClient)->getGeneration('gen_1');
+            $this->fail('PixelforgeError was not thrown');
+        } catch (PixelforgeError $e) {
+            $this->assertSame(PixelforgeError::class, $e::class);
+            $this->assertSame($status, $e->status);
+            $this->assertNull($e->providerCode);
+            $this->assertSame('Pixelforge request failed (HTTP '.$status.')', $e->getMessage());
+        }
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function oddErrorShapes(): array
+    {
+        return [
+            'error is a string' => ['{"error":"boom"}'],
+            'error is null' => ['{"error":null}'],
+            'error is a list' => ['{"error":[1,2]}'],
+            'body is a list' => ['[1,2]'],
+            'body is a string' => ['"boom"'],
+            'code and message of wrong type' => ['{"error":{"code":123,"message":["x"]}}'],
+        ];
+    }
+
+    #[DataProvider('oddErrorShapes')]
+    public function test_error_body_of_any_json_shape_gives_a_plain_pixelforge_error(string $rawBody): void
+    {
+        Http::fake(['*' => Http::response($rawBody, 500)]);
+
+        try {
+            (new PixelforgeClient)->getGeneration('gen_1');
+            $this->fail('PixelforgeError was not thrown');
+        } catch (PixelforgeError $e) {
+            $this->assertSame(PixelforgeError::class, $e::class);
+            $this->assertSame(500, $e->status);
+            $this->assertNull($e->providerCode);
+            $this->assertSame('Pixelforge request failed (HTTP 500)', $e->getMessage());
+        }
+    }
+
+    public function test_timeout_throws_a_pixelforge_error_with_the_fixed_message(): void
+    {
+        Http::fake(function (): never {
+            throw new ConnectionException('cURL error 28: Operation timed out');
+        });
+
+        try {
+            (new PixelforgeClient)->getGeneration('gen_1');
+            $this->fail('PixelforgeError was not thrown');
+        } catch (PixelforgeError $e) {
+            $this->assertSame(PixelforgeError::class, $e::class);
+            $this->assertSame('Pixelforge connection failed', $e->getMessage());
+            $this->assertNull($e->status);
+        }
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function transportExceptions(): array
+    {
+        return [
+            'guzzle transfer exception' => ['transfer'],
+            'http client exception' => ['http client'],
+        ];
+    }
+
+    #[DataProvider('transportExceptions')]
+    public function test_other_transport_exceptions_throw_a_pixelforge_error(string $kind): void
+    {
+        Http::fake(function (Request $request) use ($kind): never {
+            throw $kind === 'transfer'
+                ? new TransferException('boom for '.self::KEY, $request->toPsrRequest())
+                : new HttpClientException('boom for '.self::KEY);
+        });
+
+        try {
+            (new PixelforgeClient)->getGeneration('gen_1');
+            $this->fail('PixelforgeError was not thrown');
+        } catch (PixelforgeError $e) {
+            $this->assertSame(PixelforgeError::class, $e::class);
+            $this->assertSame('Pixelforge connection failed', $e->getMessage());
+            $this->assertNull($e->status);
+            $this->assertNull($e->getPrevious());
+        }
+    }
+
+    public function test_stray_request_exception_is_not_converted(): void
+    {
+        Http::fake(['https://other.test/*' => Http::response('{}', 200)]);
+
+        $this->expectException(StrayRequestException::class);
+
+        (new PixelforgeClient)->getGeneration('gen_1');
+    }
+
+    public function test_redirects_are_not_followed(): void
+    {
+        $options = [];
+        Http::fake(function (Request $request, array $guzzleOptions) use (&$options) {
+            $options = $guzzleOptions;
+
+            return Http::response('', 302, ['Location' => 'https://evil.test/steal']);
+        });
+
+        try {
+            (new PixelforgeClient)->getGeneration('gen_1');
+            $this->fail('PixelforgeError was not thrown');
+        } catch (PixelforgeError $e) {
+            $this->assertSame(302, $e->status);
+        }
+
+        $this->assertCount(1, Http::recorded());
+        $this->assertFalse($options['allow_redirects']);
+        $this->assertNotFalse($options['verify'] ?? true);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function unusableIds(): array
+    {
+        return [
+            'empty' => [''],
+            'dot' => ['.'],
+            'two dots' => ['..'],
+        ];
+    }
+
+    #[DataProvider('unusableIds')]
+    public function test_get_generation_rejects_unusable_ids(string $id): void
+    {
+        Http::fake(['*' => Http::response($this->generation(), 200)]);
+
+        try {
+            (new PixelforgeClient)->getGeneration($id);
+            $this->fail('PixelforgeError was not thrown');
+        } catch (PixelforgeError $e) {
+            $this->assertSame(PixelforgeError::class, $e::class);
+            $this->assertSame('Pixelforge generation id is not valid', $e->getMessage());
+            $this->assertNull($e->status);
+            $this->assertNull($e->providerCode);
+        }
+
+        Http::assertNothingSent();
+    }
+
+    /**
+     * @return array<string, array{string|null}>
+     */
+    public static function unsetKeys(): array
+    {
+        return [
+            'null' => [null],
+            'empty string' => [''],
+        ];
+    }
+
+    #[DataProvider('unsetKeys')]
+    public function test_missing_api_key_still_throws_a_pixelforge_error(?string $key): void
+    {
+        config()->set('services.pixelforge.key', $key);
+        Http::fake(['*' => Http::response($this->generation(), 202)]);
+
+        try {
+            (new PixelforgeClient)->createGeneration(['prompt' => 'x'], 'uuid-123');
+            $this->fail('PixelforgeError was not thrown');
+        } catch (PixelforgeError $e) {
+            $this->assertSame(PixelforgeError::class, $e::class);
+            $this->assertSame('Pixelforge API key is not configured', $e->getMessage());
+            $this->assertNull($e->status);
+            $this->assertNull($e->providerCode);
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function test_base_url_trailing_slash_is_ignored(): void
+    {
+        config()->set('services.pixelforge.base_url', self::BASE_URL.'/');
+        Http::fake(['*' => Http::response($this->generation(), 200)]);
+
+        (new PixelforgeClient)->getGeneration('gen_1');
+
+        Http::assertSent(function (Request $request): bool {
+            return $request->url() === self::BASE_URL.'/generations/gen_1';
+        });
+    }
+
+    public function test_client_writes_no_log_line(): void
+    {
+        Log::spy();
+        Http::fake(['*' => Http::sequence()
+            ->push($this->generation(), 200)
+            ->push(['error' => ['code' => 'x', 'message' => 'm']], 500)]);
+
+        $client = new PixelforgeClient;
+        $client->getGeneration('gen_1');
+
+        try {
+            $client->getGeneration('gen_1');
+            $this->fail('PixelforgeError was not thrown');
+        } catch (PixelforgeError $e) {
+            $this->assertSame(500, $e->status);
+        }
+
+        Log::shouldNotHaveReceived('log');
+        foreach (['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'] as $level) {
+            Log::shouldNotHaveReceived($level);
+        }
     }
 }

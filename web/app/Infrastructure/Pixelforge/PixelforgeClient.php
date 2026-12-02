@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Infrastructure\Pixelforge;
 
 use App\Infrastructure\Pixelforge\Exceptions\PixelforgeError;
+use GuzzleHttp\Exception\TransferException;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 
@@ -33,6 +35,11 @@ final class PixelforgeClient
      */
     public function getGeneration(string $id): array
     {
+        // '', '.' and '..' would change the request path instead of naming a generation.
+        if (in_array($id, ['', '.', '..'], true)) {
+            throw new PixelforgeError('Pixelforge generation id is not valid');
+        }
+
         return $this->send('GET', '/generations/'.rawurlencode($id));
     }
 
@@ -59,7 +66,7 @@ final class PixelforgeClient
 
         try {
             $response = $method === 'POST' ? $request->post($url, $parameters) : $request->get($url);
-        } catch (ConnectionException) {
+        } catch (ConnectionException|HttpClientException|TransferException) {
             // The framework text can include the URL or cURL details, and the exception is not chained.
             throw new PixelforgeError('Pixelforge connection failed');
         }
@@ -89,11 +96,20 @@ final class PixelforgeClient
     }
 
     /**
-     * The only place that puts the API key on a request.
+     * The only place that puts the API key on a request. Never follows a redirect (it would resend the key).
+     *
+     * @throws PixelforgeError when the key is not configured
      */
     private function newRequest(): PendingRequest
     {
-        return Http::withToken((string) config('services.pixelforge.key'))
+        $key = config('services.pixelforge.key');
+
+        if (! is_string($key) || $key === '') {
+            throw new PixelforgeError('Pixelforge API key is not configured');
+        }
+
+        return Http::withToken($key)
+            ->withoutRedirecting()
             ->acceptJson()
             ->connectTimeout(5)
             ->timeout(15);
@@ -104,8 +120,8 @@ final class PixelforgeClient
      */
     private function redact(string $message): string
     {
-        $key = (string) config('services.pixelforge.key');
+        $key = config('services.pixelforge.key');
 
-        return $key === '' ? $message : str_replace($key, '[redacted]', $message);
+        return is_string($key) && $key !== '' ? str_replace($key, '[redacted]', $message) : $message;
     }
 }
