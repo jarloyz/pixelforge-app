@@ -1,0 +1,45 @@
+# Slice 1 — Test guard, decisions, Money, Markup, PricingService   (HU2-HU3 · pixelforge · Domain + test setup · risk: high)
+
+Paths are under `/home/jarloyz/estudio/pixelforge-app/web` unless they start with `../`. TDD.
+
+- **Create/modify:**
+  - `../DECISIONS.md` — append the rows below after #34.
+  - `tests/TestCase.php` — `setUp()`: `parent::setUp()`, then `Http::preventStrayRequests()`.
+  - `phpunit.xml` — add with `force="true"`: `PIXELFORGE_API_KEY=test-key`, `PIXELFORGE_WEBHOOK_SECRET=test-webhook-secret` (no `whsec_`), `PIXELFORGE_BASE_URL=https://pixelforge.test/v1`.
+  - `tests/Feature/StrayRequestGuardTest.php` — `test_unfaked_request_fails` (AC14).
+  - `tests/Fixtures/pixelforge_pricing.json` — the exact `/v1/pricing` body, `../docs/SPEC.md` 136-172.
+  - `app/Domain/Money/Money.php` — final readonly. `Money::fromNanodollars(int $n): self` (negative throws `InvalidArgumentException`), `Money::zero(): self`, `public int $nanodollars`, `plus(Money $o): self`, `times(int $count): self` (negative throws), `equals(Money $o): bool`, `toDecimalString(): string` (always 9 decimals, via `intdiv` and `%`: `0.000000002`).
+  - `app/Domain/Money/Markup.php` — `Markup::apply(Money $cost): Money` = `intdiv(n * 5 + 3, 4)`.
+  - `app/Domain/Pricing/PricingService.php` — no dependencies, no facades.
+    - `estimate(string $prompt, string $size, string $quality, int $referenceImages, array $pricing): array` returns `['cost_min' => Money, 'cost_max' => Money, 'price_min' => Money, 'price_max' => Money]`; price = `Markup::apply(cost)`; `$pricing` = decoded `/v1/pricing` body.
+    - `actual(array $usage, array $rates): Money` = sum of tokens × per-token rate over `input_text_tokens`, `input_image_tokens`, `output_tokens`, `reasoning_tokens`; `total_tokens` ignored. Provider cost only (charge is HU4).
+    - private rate parser: USD-per-1M decimal string to integer nanodollars per token (`"12.50"` → 12500, `"5"` → 5000, `"0.001"` → 1). Split on `.`, digits only; no float, `bcmath` or package.
+  - `tests/Unit/Domain/MoneyTest.php` — `test_prints_nine_decimals` (AC1), `test_plus_and_times_use_integers` (AC1), `test_negative_amount_is_rejected`, `test_markup_rounds_up_to_the_nanodollar` (AC2; provider: 0→0, 1→2, 3→4, 4→5, 373875000→467343750, 305510000→381887500).
+  - `tests/Unit/Domain/PricingServiceTest.php` — `test_estimate_matches_the_docs_worked_example` (AC3: cost 286225000..373875000, price 357781250..467343750), `test_text_token_bounds_round_inward` (AC4: 28 chars, low, 1024x1024, 0 refs → text 6..8; assert totals), `test_prompt_length_counts_unicode_characters` (AC4: four emoji = 1 token), `test_empty_prompt_has_zero_text_tokens`, `test_actual_matches_the_docs_succeeded_example` (AC5: 305510000), `test_actual_matches_the_docs_usage_day` (41 / 0 / 3300 / 2950 → 169080000), `test_rate_with_more_than_three_decimals_is_rejected` (AC5; `"5.0000"` ok, `"5.0001"` throws), `test_unknown_size_or_quality_is_rejected`, `test_missing_usage_key_is_rejected`.
+- **Read before editing:** the files above; `../docs/SPEC.md` 135-173.
+- **Test infrastructure:** unit tests extend `PHPUnit\Framework\TestCase` and read the fixture with `file_get_contents`. Test rates: `5.00`, `10.00`, `40.00`, `12.50`.
+- **Invariants & edge cases:**
+  - Integers only: `n = intdiv(chars + cpt - 1, cpt)`, `chars = mb_strlen($prompt)`; `min = intdiv(n * (100 - p) + 99, 100)`; `max = intdiv(n * (100 + p), 100)`.
+  - `p = (int) round($pricing['tokens']['text_token_variance'] * 100)`: the only float read in the Domain; comment why.
+  - Reference images: `count × per_reference_image`, same in min and max. Output: `tokens.output[quality][size]`. Reasoning: `tokens.reasoning[quality]['min'|'max']`.
+  - Malformed rate, unknown size/quality, missing or non-int usage key, missing pricing key: `InvalidArgumentException`. Never round or default.
+  - No `float`, `round()` (except above), `/` or `number_format` on money.
+  - Self-check also runs `tests/Feature/Pixelforge`, `tests/Unit/Pixelforge`, `tests/Feature/Auth`, `tests/Feature/Settings`, `tests/Feature/DashboardTest.php`; fix test setup only, never production code.
+- **DECISIONS rows** (one-line reason each; H = Human decision; P = add "pending Human confirmation" to the Choice):
+  - 35 H Rates: own integer code, rate string × 1000 = nanodollars per token; no `brick/math`, no float. P: over 3 non-zero decimals throws.
+  - 36 H Application names per ARCHITECTURE.md: `RequestGeneration`, `SubmitGeneration`, `ApplyProviderUpdate`.
+  - 37 H Submit attempt cap 5; concurrency wait up to 10 min from `created_at`, no attempt spent; `/v1/pricing` cached 5 min.
+  - 38 H UI polling 3 s and "stuck after 2 minutes" are decided in HU5.
+  - 39 H Stray-request guard global in `tests/TestCase.php`, forced fake `PIXELFORGE_*` in `phpunit.xml` (supersedes #25).
+  - 40 H `ImageProvider` in `app/Application`, bound to `PixelforgeClient`; typed exceptions stay in Infrastructure.
+  - 41 H `getPricing()` sends no API key.
+  - 42 H Submit job logs ids and codes only: no exception object, no prompt.
+  - 43 P Retry wait = `max(Retry-After, 2^attempt s)`, cap 120 s.
+  - 44 P The job re-dispatches itself with its own attempt counter, not `release()`.
+  - 45 P Pricing unavailable: no estimate, submit refused, no row.
+  - 46 P Money shown as the exact 9-decimal string until HU5.
+  - 47 P `text_token_variance` read once as an integer percent.
+  - 48 P Deleting a user cascades to their generations.
+  - 49 P Plain `PixelforgeError`: no status or 5xx retried like 503; other statuses fail at once.
+  - 50 P `generations.rates` from the provider's 202 answer, not `/v1/pricing`.
+- **Done when:** both unit test files, `StrayRequestGuardTest` and the suites above are green; `DECISIONS.md` ends at #50.

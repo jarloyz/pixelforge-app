@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Pixelforge;
 
+use App\Application\ImageProvider;
 use App\Infrastructure\Pixelforge\Exceptions\ConcurrencyLimited;
 use App\Infrastructure\Pixelforge\Exceptions\ContentPolicy;
 use App\Infrastructure\Pixelforge\Exceptions\DailyLimit;
@@ -17,7 +18,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
-final class PixelforgeClient
+final class PixelforgeClient implements ImageProvider
 {
     /**
      * Queue a generation. The same idempotency key with the same parameters returns the same generation.
@@ -55,6 +56,18 @@ final class PixelforgeClient
     }
 
     /**
+     * Read the public price list. This endpoint needs no API key, so none is sent.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws PixelforgeError
+     */
+    public function getPricing(): array
+    {
+        return $this->send('GET', '/pricing', authenticated: false);
+    }
+
+    /**
      * Run one request and return the decoded body or throw a PixelforgeError. Never retries.
      *
      * The request and the response (which can carry the key in their headers) stay inside this method:
@@ -66,9 +79,9 @@ final class PixelforgeClient
      *
      * @throws PixelforgeError
      */
-    private function send(string $method, string $path, array $parameters = [], ?string $idempotencyKey = null): array
+    private function send(string $method, string $path, array $parameters = [], ?string $idempotencyKey = null, bool $authenticated = true): array
     {
-        $request = $this->newRequest();
+        $request = $this->newRequest($authenticated);
 
         if ($idempotencyKey !== null) {
             $request = $request->withHeaders(['Idempotency-Key' => $idempotencyKey]);
@@ -134,20 +147,26 @@ final class PixelforgeClient
     }
 
     /**
-     * The only place that puts the API key on a request. Never follows a redirect (it would resend the key).
+     * The only place that puts the API key on a request (never for the public pricing call).
+     * Never follows a redirect (it would resend the key).
      *
-     * @throws PixelforgeError when the key is not configured
+     * @throws PixelforgeError when the key is needed and not configured
      */
-    private function newRequest(): PendingRequest
+    private function newRequest(bool $authenticated): PendingRequest
     {
-        $key = config('services.pixelforge.key');
+        $request = Http::withoutRedirecting();
 
-        if (! is_string($key) || $key === '') {
-            throw new PixelforgeError('Pixelforge API key is not configured');
+        if ($authenticated) {
+            $key = config('services.pixelforge.key');
+
+            if (! is_string($key) || $key === '') {
+                throw new PixelforgeError('Pixelforge API key is not configured');
+            }
+
+            $request = $request->withToken($key);
         }
 
-        return Http::withToken($key)
-            ->withoutRedirecting()
+        return $request
             ->acceptJson()
             ->connectTimeout(5)
             ->timeout(15);
