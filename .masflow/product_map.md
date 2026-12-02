@@ -102,13 +102,13 @@
 ## BILLING
 
 ### CAP-BILLING-01 — Money and pricing
-- **Area:** BILLING · **Status:** planned · **Project(s):** pixelforge
+- **Area:** BILLING · **Status:** live (estimate and markup; actual cost not yet used, HU4 charges) · **Project(s):** pixelforge
 - **User value:** the user is charged provider cost + 25%, rounded up, in integer nanodollars; estimates are min/max.
-- **Entry points:** none public; consumed by generation capabilities.
-- **Components:** planned Money, Markup (app/Domain/Money), PricingService (app/Domain/Pricing).
-- **Data & integrations:** `GET /v1/pricing` (S:135-172); `ledger_entries` (A:54).
-- **Stories:** HU2 (required) · **Docs/plans:** P:69-72, P:24-41, A:31-33, A:89-92, D #1-3, #17-18.
-- **Gaps & risks:** brick/math has no DECISIONS entry (P:28); behaviour when pricing is unreachable unspecified.
+- **Entry points:** none public; `PricingService::estimate|actual` and `Markup` used by RequestGeneration and the estimate endpoint (`generations.estimate`).
+- **Components:** Money, Markup (`app/Domain/Money`), PricingService (`app/Domain/Pricing`), GetPricing (`app/Application`, 5 min cache of `/v1/pricing`). Tests `tests/Unit/Domain`.
+- **Data & integrations:** `GET /v1/pricing` (S:135-172) via `ImageProvider::getPricing`; `ledger_entries` (A:54) still planned.
+- **Stories:** HU2 · **Docs/plans:** P:69-72, P:24-41, A:31-33, A:89-92, D #1-3, #17-18, #35-#51.
+- **Gaps & risks:** rates with more than 3 decimals throw (D #35, pending Human); pricing unreachable refuses the submit.
 
 ### CAP-BILLING-02 — Credits and balances (bonus)
 - **Area:** BILLING · **Status:** planned · **Project(s):** pixelforge
@@ -122,13 +122,13 @@
 ## GEN
 
 ### CAP-GEN-01 — Create generation
-- **Area:** GEN · **Status:** planned · **Project(s):** pixelforge
+- **Area:** GEN · **Status:** live (HU3; page not yet checked in a browser by the Human) · **Project(s):** pixelforge
 - **User value:** a user submits prompt, size, quality and up to 4 reference URLs and sees a server-computed live estimate.
-- **Entry points:** planned page Generate (A:43); estimate endpoint (unnamed); submit job (A:75-77).
-- **Components:** planned RequestGeneration, SubmitGeneration (job; P calls it SubmitGenerationJob), GenerationStatus enum, `generations` model.
+- **Entry points:** routes `generate` (page), `generations.estimate`, `generations.store` (throttled, auth) via `GenerationController`; `resources/js/pages/Generate.vue`; queued job `SubmitGeneration`.
+- **Components:** GenerationController, RequestGeneration, SubmitGeneration, GetPricing, ImageProvider (`app/Application`), GenerationStatus, GenerationOptions (`app/Domain/Generation`), Generation model (`app/Infrastructure/Persistence`). Tests `tests/Feature/Generation`, `tests/Unit/Domain`.
 - **Data & integrations:** `generations` (local UUID = Idempotency-Key = metadata.local_id); `POST /v1/generations` (S:65-96).
-- **Stories:** HU3 (required) · **Docs/plans:** P:73-75, A:71-77, A:83-84, D #3,#4,#8,#14,#15,#17.
-- **Gaps & risks:** route paths, retry cap, ~10 min concurrency wait unspecified; 409 idempotency_key_reused mapping.
+- **Stories:** HU3 · **Docs/plans:** P:73-75, A:71-77, A:83-84, D #3,#4,#8,#14,#15,#17, #35-#51.
+- **Gaps & risks:** Retry-After 1 h bound pending Human (D #43); no frontend test; no global or daily spend cap across users; no `test_groups` configured yet; webhook and charge are HU4.
 
 ### CAP-GEN-02 — Webhook ingestion and charging
 - **Area:** GEN · **Status:** planned · **Project(s):** pixelforge

@@ -46,21 +46,27 @@
 - `app/Models/User.php`, `database/factories/UserFactory.php`, `database/seeders/DatabaseSeeder.php`.
 - `database/migrations/` — users/password_reset_tokens/sessions, cache, jobs tables.
 
-## pixelforge — Domain: Money, Pricing, Generation (planned; CAP-BILLING-01, CAP-GEN-*)
-- `app/Domain/Money/` — *planned* Money, Markup.
-- `app/Domain/Pricing/` — *planned* PricingService.
-- `app/Domain/Generation/` — *planned* GenerationStatus enum and transition rule.
+## pixelforge — Domain: Money, Pricing, Generation (CAP-BILLING-01, CAP-GEN-*)
+- `app/Domain/Money/` — Money (integer nanodollars), Markup (25%, rounded up).
+- `app/Domain/Pricing/` — PricingService (estimate, actual cost).
+- `app/Domain/Generation/` — GenerationStatus (rank order), GenerationOptions (size, quality).
 
-## pixelforge — Application: use cases (planned; CAP-GEN-*, CAP-ADMIN-01)
-- `app/Application/` — *planned* RequestGeneration, SubmitGeneration, ApplyProviderUpdate, ReconcileUsage (bonus).
+## pixelforge — Application: use cases (CAP-GEN-01; later CAP-GEN-02, CAP-ADMIN-01)
+- `app/Application/` — ImageProvider (interface, lives here, not in Infrastructure), GetPricing, RequestGeneration, SubmitGeneration (job); *planned* ApplyProviderUpdate, ReconcileUsage (bonus).
+
+## pixelforge — Http and UI: generation (CAP-GEN-01)
+- `app/Http/Controllers/GenerationController.php` — Generate page, estimate and store endpoints.
+- `resources/js/pages/Generate.vue` — Generate page with live estimate.
 
 ## pixelforge — Infrastructure: Pixelforge and persistence (CAP-PROVIDER-01; persistence planned)
-- `app/Infrastructure/Pixelforge/` — PixelforgeClient (create and get generation over `Http::`); *planned* webhook signature verifier (HU4).
+- `app/Infrastructure/Pixelforge/` — PixelforgeClient (create, get generation and pricing over `Http::`; implements ImageProvider); *planned* webhook signature verifier (HU4).
 - `app/Infrastructure/Pixelforge/Exceptions/` — PixelforgeError base and the typed errors RateLimited, ConcurrencyLimited, Overloaded, DailyLimit, ContentPolicy, Validation.
 - `config/services.php` — `services.pixelforge` entry (key, webhook_secret, base_url).
-- `app/Infrastructure/Persistence/` — *planned* Eloquent models for generations, ledger_entries, webhook_events.
+- `app/Infrastructure/Persistence/` — Generation model (`database/factories/GenerationFactory.php`); *planned* ledger_entries, webhook_events models.
 
 ## pixelforge — Tests
 - `tests/Unit/`, `tests/Feature/`, `tests/TestCase.php` — PHPUnit 12 classes; run `./vendor/bin/sail test`. Tests never call Pixelforge (`Http::fake()`).
 - `tests/Feature/Pixelforge/` — PixelforgeConfigTest (env and config), PixelforgeClientTest (client behaviour under `Http::fake()`).
 - `tests/Unit/Pixelforge/` — RetryAfterErrorsTest, RequestErrorsTest (error classes as data carriers).
+- `tests/Unit/Domain/` — MoneyTest, PricingServiceTest, GenerationStatusTest.
+- `tests/Feature/Generation/` — GenerateTest, GenerationModelTest, SubmitGenerationTest. `tests/TestCase.php` blocks stray HTTP requests globally.

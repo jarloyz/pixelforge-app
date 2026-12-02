@@ -80,9 +80,9 @@
 ## Provider
 
 ### PixelforgeClient
-- **Responsibility:** calls the Pixelforge API and raises typed errors. (The `ImageProvider` interface is still planned for HU3; the client is concrete and not bound in the container.)
-- **Entry point:** `PixelforgeClient::createGeneration` / `::getGeneration` — `app/Infrastructure/Pixelforge/PixelforgeClient.php`
-- **Called by:** nothing yet (HU3's SubmitGeneration job and HU5's poller will).
+- **Responsibility:** calls the Pixelforge API and raises typed errors.
+- **Entry point:** `PixelforgeClient::createGeneration` / `::getGeneration` / `::getPricing` (no auth header) — `app/Infrastructure/Pixelforge/PixelforgeClient.php`
+- **Called by:** SubmitGeneration and GetPricing through ImageProvider (HU5's poller will).
 - **Calls:** Laravel `Http::`, `config('services.pixelforge')`, the Exceptions below.
 - **Status:** active · **Capability:** CAP-PROVIDER-01
 - **Superseded by:** —
@@ -137,16 +137,66 @@
 - **Status:** active · **Capability:** CAP-PROVIDER-01
 - **Superseded by:** —
 
+## Billing and Generation (HU2-HU3)
+
+### ImageProvider
+- **Responsibility:** gives Application a test seam over the provider (interface in `app/Application`, implemented by PixelforgeClient).
+- **Entry point:** `ImageProvider::createGeneration|getGeneration|getPricing` — `app/Application/ImageProvider.php`
+- **Called by:** SubmitGeneration, GetPricing. **Calls:** — 
+- **Status:** active · **Capability:** CAP-PROVIDER-01 · **Superseded by:** —
+
+### Money / Markup
+- **Responsibility:** holds integer nanodollars (`Money`) and applies the 25% markup rounded up (`Markup`).
+- **Entry point:** `Money`, `Markup` — `app/Domain/Money/Money.php`, `app/Domain/Money/Markup.php`
+- **Called by:** PricingService, RequestGeneration. **Calls:** —
+- **Status:** active · **Capability:** CAP-BILLING-01 · **Superseded by:** —
+
+### PricingService
+- **Responsibility:** computes the min/max estimate and the actual cost from rates and usage.
+- **Entry point:** `PricingService::estimate|actual` — `app/Domain/Pricing/PricingService.php`
+- **Called by:** GenerationController, RequestGeneration (HU4 for actual). **Calls:** Money, Markup.
+- **Status:** active · **Capability:** CAP-BILLING-01 · **Superseded by:** —
+
+### GenerationStatus / GenerationOptions
+- **Responsibility:** orders generation states (`GenerationStatus`) and lists the valid sizes and qualities (`GenerationOptions`).
+- **Entry point:** `GenerationStatus::canMoveTo` — `app/Domain/Generation/GenerationStatus.php`; `app/Domain/Generation/GenerationOptions.php`
+- **Called by:** SubmitGeneration, RequestGeneration, GenerationController (HU4 transition rule). **Calls:** —
+- **Status:** active · **Capability:** CAP-GEN-01 · **Superseded by:** —
+
+### Generation (model)
+- **Responsibility:** persists one generation row (UUID id, status, estimate, provider id, rates).
+- **Entry point:** `Generation` — `app/Infrastructure/Persistence/Generation.php`
+- **Called by:** RequestGeneration, SubmitGeneration. **Calls:** —
+- **Status:** active · **Capability:** CAP-GEN-01 · **Superseded by:** —
+
+### GetPricing
+- **Responsibility:** returns the provider pricing, cached for 5 minutes.
+- **Entry point:** `GetPricing` — `app/Application/GetPricing.php`
+- **Called by:** GenerationController. **Calls:** ImageProvider, cache.
+- **Status:** active · **Capability:** CAP-BILLING-01 · **Superseded by:** —
+
+### RequestGeneration
+- **Responsibility:** creates the queued generation row and dispatches its submit job.
+- **Entry point:** `RequestGeneration` — `app/Application/RequestGeneration.php`
+- **Called by:** GenerationController::store. **Calls:** GetPricing, PricingService, Generation, SubmitGeneration.
+- **Status:** active · **Capability:** CAP-GEN-01 · **Superseded by:** —
+
+### SubmitGeneration (job)
+- **Responsibility:** sends one queued generation to Pixelforge idempotently, with its own retry counter.
+- **Entry point:** `SubmitGeneration::handle` — `app/Application/SubmitGeneration.php`
+- **Called by:** RequestGeneration (dispatch), itself (delayed re-dispatch). **Calls:** ImageProvider, Generation.
+- **Status:** active · **Capability:** CAP-GEN-01 · **Superseded by:** —
+
+### GenerationController
+- **Responsibility:** serves the Generate page, the estimate and the store endpoints.
+- **Entry point:** `GenerationController::create|estimate|store` — `app/Http/Controllers/GenerationController.php` (SRP smell candidate: three actions)
+- **Called by:** routes `generate`, `generations.estimate`, `generations.store`. **Calls:** GetPricing, PricingService, RequestGeneration.
+- **Status:** active · **Capability:** CAP-GEN-01 · **Superseded by:** —
+
 ## Planned (not implemented; no entry point yet)
 
 | Component | Responsibility (one sentence) | Planned location | Capability | Docs |
 |---|---|---|---|---|
-| ImageProvider (interface over PixelforgeClient) | gives the generation job a test seam over the provider | app/Infrastructure/Pixelforge | CAP-PROVIDER-01 | A:39-41, A:16; enters in HU3 |
-| Money / Markup | holds integer nanodollars and applies the 25% markup rounded up | app/Domain/Money | CAP-BILLING-01 | A:31-33, P:24-41 |
-| PricingService | computes estimate (min/max) and actual cost | app/Domain/Pricing | CAP-BILLING-01 | A:89-92, P:69-72 |
-| GenerationStatus | orders generation states and enforces the transition rule | app/Domain/Generation | CAP-GEN-02 | A:61-67, D #7 |
-| RequestGeneration | creates the local queued generation | app/Application | CAP-GEN-01 | A:35, P:73-75 |
-| SubmitGeneration (job; P: SubmitGenerationJob) | submits a generation to Pixelforge idempotently | app/Application | CAP-GEN-01 | A:75-77 |
 | Webhook controller + signature verifier | verifies HMAC and stores the event in the inbox | app/Http, app/Infrastructure/Pixelforge | CAP-GEN-02 | A:42, A:78-81 |
 | ApplyProviderUpdate (job; P: ApplyGenerationUpdate) | applies one stored event as a transition and charge in one transaction | app/Application | CAP-GEN-02 | A:81, P:79 |
 | Stuck-generation poller (scheduled) | polls Pixelforge for generations stuck in a non-final state | schedule, every minute | CAP-GEN-03 | A:82, D #9 |
