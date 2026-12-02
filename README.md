@@ -20,7 +20,7 @@ The Laravel app lives in `web/`. Run every command below from there unless it sa
    ```bash
    cd web
    docker run --rm -u "$(id -u):$(id -g)" -v "$(pwd):/var/www/html" -w /var/www/html \
-     laravelsail/php85-composer:latest composer install --ignore-platform-reqs
+     laravelsail/php84-composer:latest composer install --ignore-platform-reqs
    ```
 
 2. Create the environment file and start the containers (PHP 8.5 and PostgreSQL 18):
@@ -81,6 +81,8 @@ Copy `deploy/supervisor-pixelforge-worker.conf` and `deploy/pixelforge-scheduler
 
 - [ ] Own database and database user (PostgreSQL), not shared with another app.
 - [ ] Own `.env` copied from `.env.example`; real values only on the server.
+- [ ] `.env` owned by the deploy user with `chmod 600 .env`.
+- [ ] `<deploy-user>` is a regular user, not root.
 - [ ] `APP_KEY` generated once (`php artisan key:generate`) and kept: changing it logs everyone out.
 - [ ] `APP_ENV=production` and `APP_DEBUG=false`.
 - [ ] `APP_URL=https://<your-domain>`.
@@ -103,7 +105,7 @@ Copy `deploy/supervisor-pixelforge-worker.conf` and `deploy/pixelforge-scheduler
 ### Accepted risks for the review period
 
 - Registration is open and every user shares one provider key; `generations.store` is limited to 10 per minute per user to protect the 500-per-day limit (DECISIONS #70). Revisit before real users.
-- `MAIL_MAILER=log`: password-reset links only reach the log (DECISIONS #71).
+- `MAIL_MAILER=log`: Laravel's `log` mail transport writes the email at `debug` level, and production runs with `LOG_LEVEL=warning`, so password-reset emails are not delivered anywhere (DECISIONS #71). To read one while testing, set `LOG_LEVEL=debug` temporarily.
 
 ## After deploying
 

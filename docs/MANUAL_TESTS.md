@@ -59,8 +59,10 @@ The sum of `provider_cost` in the ledger per UTC day must equal what Pixelforge 
 
 2. Ask Pixelforge for the same days, with the production key read from an environment variable:
 
+   Read the key without echoing it, so it stays out of the shell history:
+
    ```bash
-   export PIXELFORGE_API_KEY=<production-key>
+   read -rs PIXELFORGE_API_KEY && export PIXELFORGE_API_KEY
    curl "https://pixelforge.promptedit.dev/v1/usage?start_date=<YYYY-MM-DD>&end_date=<YYYY-MM-DD>" \
      -H "Authorization: Bearer $PIXELFORGE_API_KEY"
    ```
