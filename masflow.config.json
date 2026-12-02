@@ -45,7 +45,7 @@
       "path": "web",
       "description": "Take-home assessment: Laravel + Vue + Inertia app where users generate images through the Pixelforge API and are charged provider cost + 25%, exactly once.",
       "notes": [
-        "Greenfield: `web/` is an empty directory. The first story (HU1) scaffolds the Laravel app into it (the installer needs `--force` or `composer create-project` on an existing empty directory); nothing at the repository root is moved or deleted. Starter: the official Laravel Vue starter kit (DECISIONS.md #0). It cannot start until the Human has run `git init`.",
+        "`web/` already holds the Laravel 13 Vue starter kit (registration and login only, DECISIONS.md #0), running on Sail with PostgreSQL. HU1 starts from there: Pixelforge config and client. Tests are PHPUnit classes.",
         "Sources of truth: `{workspace}/docs/SPEC.md` (assessment + Pixelforge API), `{workspace}/docs/ARCHITECTURE.md` (layers, event model, transition rule, tests), `{workspace}/docs/PLAN.md` (money maths, stories HU1-HU8, manual test table; in Spanish), `{workspace}/DECISIONS.md` (choices). Cite them instead of copying them. Paths in ARCHITECTURE.md (`app/Domain`, ...) are relative to `web/`. A slice that edits DECISIONS.md lists it as `../DECISIONS.md`.",
         "A choice that is not in DECISIONS.md is the Human's: stop with `needs_human` instead of deciding. When a choice is made, DECISIONS.md is updated in the same slice.",
         "Scope order: HU1-HU6 are required; HU7-HU8 (bonus) only start when everything else passes."

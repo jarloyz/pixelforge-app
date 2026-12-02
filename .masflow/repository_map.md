@@ -2,9 +2,61 @@
 
 > Organized **by project and area/bounded context** (never by story): one section per area with its directories and their responsibility. Stories go to history.md.
 > **Researcher:** read this map first to know where to look before opening files.
+> Paths relative to the project root `/home/jarloyz/estudio/pixelforge-app/web` unless stated. Planned directories (from docs/ARCHITECTURE.md:28-44) are marked *planned* and do not exist yet.
 
-<!-- Section template:
-## <project> — <area / bounded context>
-- `path/to/dir/` — responsibility in one line.
-- `path/to/important/File.ext` — why it matters (entry point, contract, config).
--->
+## workspace — docs and state
+- `docs/` (repo root) — SPEC.md (assessment + Pixelforge API), ARCHITECTURE.md (layers, data, transition rule, tests), PLAN.md (money maths, HU1-HU8; Spanish).
+- `DECISIONS.md` (repo root) — numbered choices; updated in the same slice as the choice.
+- `.masflow/` (repo root) — pipeline state; `MAS-Flow/` — methodology.
+
+## pixelforge — tooling and environment
+- `compose.yaml` — Sail services `laravel.test` (PHP 8.5) and `pgsql` (postgres:18-alpine); no queue worker or scheduler service.
+- `composer.json`, `package.json`, `vite.config.ts`, `pint.json`, `phpunit.xml` — build, lint and test config; `composer test` runs pint, phpstan, artisan test.
+- `.github/workflows/tests.yml` — CI.
+- `bootstrap/app.php` — registers web routes, console and `/up`; middleware stack.
+- `config/` — app, auth, cache, database, filesystems, fortify, inertia, logging, mail, queue, services (no pixelforge key yet), session.
+
+## pixelforge — Auth (CAP-AUTH-*)
+- `app/Actions/Fortify/` — CreateNewUser, ResetUserPassword.
+- `app/Providers/FortifyServiceProvider.php` — binds actions, views, login rate limiter.
+- `app/Concerns/PasswordValidationRules.php` — shared password rules.
+- `resources/js/pages/auth/` — Login, Register, ForgotPassword, ResetPassword.
+- `resources/js/layouts/auth/`, `AuthLayout` — auth page layouts.
+- `tests/Feature/Auth/` — registration, authentication, password reset tests.
+
+## pixelforge — Account settings (CAP-ACCT-*)
+- `routes/settings.php` — 7 settings routes.
+- `app/Http/Controllers/Settings/` — ProfileController, SecurityController.
+- `app/Http/Requests/Settings/` — form requests; `app/Concerns/ProfileValidationRules.php`.
+- `app/Http/Middleware/HandleAppearance.php` — theme cookie/share.
+- `resources/js/pages/settings/` — Profile, Security, Appearance; `resources/js/layouts/settings/Layout.vue`.
+- `tests/Feature/Settings/` — profile and security tests.
+
+## pixelforge — App shell and frontend base (CAP-SHELL-01)
+- `routes/web.php` — `/` and `dashboard`.
+- `resources/js/pages/` (lowercase) — Inertia pages; Pixelforge pages (Generate, History, Credits, Admin/Report) *planned* here.
+- `resources/js/components/` — AppShell, AppSidebar, AppHeader, NavMain, NavUser, Breadcrumbs, Heading, InputError, TextLink, AppearanceTabs; `components/ui/` primitives (reka-ui).
+- `resources/js/composables/`, `resources/js/lib/` — useInitials, useCurrentUrl, useAppearance; utils, flashToast.
+- `resources/js/routes/`, `resources/js/actions/` — generated Wayfinder output.
+- `resources/js/app.ts`, `resources/views/app.blade.php`, `resources/css/app.css` — entry files.
+- `app/Http/Middleware/HandleInertiaRequests.php` — shared Inertia props.
+- `app/Http/Controllers/Controller.php` — base controller.
+
+## pixelforge — Data (users)
+- `app/Models/User.php`, `database/factories/UserFactory.php`, `database/seeders/DatabaseSeeder.php`.
+- `database/migrations/` — users/password_reset_tokens/sessions, cache, jobs tables.
+
+## pixelforge — Domain: Money, Pricing, Generation (planned; CAP-BILLING-01, CAP-GEN-*)
+- `app/Domain/Money/` — *planned* Money, Markup.
+- `app/Domain/Pricing/` — *planned* PricingService.
+- `app/Domain/Generation/` — *planned* GenerationStatus enum and transition rule.
+
+## pixelforge — Application: use cases (planned; CAP-GEN-*, CAP-ADMIN-01)
+- `app/Application/` — *planned* RequestGeneration, SubmitGeneration, ApplyProviderUpdate, ReconcileUsage (bonus).
+
+## pixelforge — Infrastructure: Pixelforge and persistence (planned; CAP-PROVIDER-01)
+- `app/Infrastructure/Pixelforge/` — *planned* PixelforgeClient, typed exceptions, webhook signature verifier.
+- `app/Infrastructure/Persistence/` — *planned* Eloquent models for generations, ledger_entries, webhook_events.
+
+## pixelforge — Tests
+- `tests/Unit/`, `tests/Feature/`, `tests/TestCase.php` — PHPUnit 12 classes; run `./vendor/bin/sail test`. Tests never call Pixelforge (`Http::fake()`).

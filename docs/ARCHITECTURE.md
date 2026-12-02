@@ -15,7 +15,7 @@ Take-home assessment for PromptEdit: a Laravel + Vue + Inertia app where users g
    - Small classes with a single reason to change.
    - Depend on interfaces at the provider boundary (`ImageProvider`), so tests fake it and another provider could plug in.
    - No interfaces where there is only one implementation and no test seam.
-3. **Event-sourced core, light.** The generation lifecycle and the money are stored as **append-only events**, and current state is a projection of them. It is hand-rolled with plain Eloquent tables: no framework, nothing magic to explain. Use `spatie/laravel-event-sourcing` only if decided in DECISIONS.md.
+3. **No event sourcing, the minimum that is correct** (DECISIONS.md #11). `generations` is a plain table with a status column and one transition rule. Only two tables are append-only, because they are the audit trail: the webhook inbox and the money ledger.
 4. **Money is integers.** Use `bigint` **nanodollars** wrapped in a `Money` value object. Never use floats. Provider rates are decimal strings and get parsed exactly.
 5. **Idempotency everywhere.**
    - Event ids are unique.
@@ -30,32 +30,31 @@ app/
   Domain/            pure PHP, no Laravel facades: unit-tested in isolation
     Money/           Money (nanodollars), Markup
     Pricing/         PricingService: estimate(min,max) from /v1/pricing data; actual(usage, rates)
-    Generation/      GenerationStatus (enum with ordering), domain events, the state-transition rule
+    Generation/      GenerationStatus (enum with ordering), the state-transition rule
   Application/       use cases (one class each, single public method)
-    RequestGeneration       create the local generation + GenerationRequested event, dispatch submit job
+    RequestGeneration       create the local generation, dispatch submit job
     SubmitGeneration        call provider with Idempotency-Key, retries with Retry-After + backoff
-    ApplyProviderUpdate     apply a provider generation snapshot (from webhook or poll); emits events; charges on success
+    ApplyProviderUpdate     apply a provider generation snapshot (from webhook or poll); charges on success
     ReconcileUsage          (bonus) compare our provider-cost ledger with GET /v1/usage
   Infrastructure/
     Pixelforge/      PixelforgeClient (Http::), typed exceptions, webhook signature verifier
-    Persistence/     Eloquent models / projectors
+    Persistence/     Eloquent models
   Http/              thin controllers + Inertia pages; webhook controller outside CSRF
 resources/js/Pages/  Generate, History, (bonus) Admin/Report, Credits
 ```
 
 The dependency direction is Http → Application → Domain. Infrastructure implements Domain/Application interfaces.
 
-## Event model
+## Data model
 
 ### Tables
 
 | Table | Kind | Purpose |
 |---|---|---|
-| `generation_events` | append-only | Stream per generation: `GenerationRequested`, `GenerationSubmitted`, `GenerationProcessing`, `GenerationSucceeded`, `GenerationFailed`. Payload JSON, `occurred_at`, sequence per generation. |
 | `ledger_entries` | append-only | Money movements in nanodollars: `charge` (user), `provider_cost`, and (bonus) `credit_purchase`, `hold`, `hold_release`. **Unique (`generation_id`, `type`)** for charge/provider_cost, so double-charging is impossible at the DB level. |
 | `webhook_events` | append-only inbox | Raw Pixelforge events. **Unique `event_id`**: insert-or-ignore is the dedupe. Keeps `received_at`, `processed_at`, `delivery_attempt`. |
-| `generations` | projection (read model) | Current status, params, estimate min/max, actual cost, charge, image url, error. Rebuildable from `generation_events`. |
-| (bonus) `balances` | projection | Rebuildable from `ledger_entries`. |
+| `generations` | plain table | Current status, params, estimate min/max, actual cost, charge, image url, error. Updated only through the transition rule. |
+| (bonus) `balances` | derived | The sum of a user's `ledger_entries`. |
 
 ### Transition rule (Domain)
 
@@ -70,19 +69,19 @@ The dependency direction is Http → Application → Domain. Infrastructure impl
 ### Flows
 
 1. **Request.**
-   - Validate, persist `generations` (status `queued`, local UUID) and append `GenerationRequested`.
+   - Validate and persist `generations` (status `queued`, local UUID).
    - Dispatch `SubmitGeneration`. The UUID is both the `Idempotency-Key` and `metadata.local_id`, so a webhook that arrives before the POST returns still finds its row.
 2. **Submit (queued job).**
    - **429 / 503:** respect `Retry-After`, apply exponential backoff, and cap the attempts.
-   - **Concurrency limit:** release the job back to the queue.
+   - **Concurrency limit:** release the job back to the queue without spending an attempt, up to a time limit of about 10 minutes (DECISIONS.md #14).
    - **Daily limit, 400 or 422:** the generation goes to `failed` with a readable message and no charge.
 3. **Webhook.**
    - Verify the HMAC on the **raw body** with `hash_equals` and a timestamp window of ±300 s.
-   - Insert into the inbox; if it's a duplicate, return 200 and stop.
+   - Insert into the inbox; if it's a duplicate, return 200 and stop. A `ping` event is stored and answered, nothing else (DECISIONS.md #16).
    - Otherwise return 204 immediately and dispatch `ApplyProviderUpdate` with the event's generation snapshot.
-4. **Poll fallback (scheduler, every minute).** Generations stuck in `queued`/`processing` longer than about 2 minutes are fetched with `GET /v1/generations/{id}` and go through the same `ApplyProviderUpdate`.
+4. **Poll fallback (scheduler, every minute).** Generations stuck in `queued`/`processing` longer than about 2 minutes are fetched with `GET /v1/generations/{id}` and go through the same `ApplyProviderUpdate`. One that never got a provider id is submitted again with the same `Idempotency-Key` (DECISIONS.md #15).
 5. **UI.**
-   - **Estimate:** shown before submit as a range (min–max × 1.25), computed from `/v1/pricing`, cached for a few minutes.
+   - **Estimate:** shown before submit as a range (min–max × 1.25), computed on the server from `/v1/pricing`, cached for a few minutes (DECISIONS.md #17 and #18).
    - **History:** polls with Inertia partial reloads while anything is pending.
 
 ## Testing
@@ -105,11 +104,9 @@ The dependency direction is Http → Application → Domain. Infrastructure impl
 
 ## Environment
 
-- **No PHP on the host:** develop in Docker (Laravel Sail or a compose file with PHP 8.4, PostgreSQL, a queue worker and a scheduler).
-- **Starter (pending decision, see DECISIONS.md #0):**
-  - **Jetstream (Inertia stack):** login, profile and 2FA already wired, but it brings teams and API-token features to explain or disable.
-  - **Laravel 12 Vue starter kit:** Inertia + Vue 3 + TS, the current official replacement, and leaner.
-  - Verify Jetstream's support for the installed Laravel version before choosing it.
+- **No PHP on the host:** develop in Docker with Laravel Sail (`web/compose.yaml`: PHP 8.5 and PostgreSQL 18). Run everything as `cd web && ./vendor/bin/sail ...`.
+- **Starter:** the official Laravel 13 Vue starter kit (Inertia 3 + Vue 3 + TypeScript), with registration and login only, DECISIONS.md #0. Tests are PHPUnit classes.
+- **Layout:** a monorepo (DECISIONS.md #13). The Laravel app lives in `web/`; the paths under "Layers" are relative to it.
 - **Secrets:** Pixelforge keys and `whsec_` secrets live only in `.env`. Use one API key per environment: local (through a tunnel such as Expose, ngrok or Cloudflare Tunnel) and production.
 - **Deploy:** isolated subdomain on the author's own server.
   - Own database, own `.env` and HTTPS.

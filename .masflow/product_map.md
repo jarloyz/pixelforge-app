@@ -4,18 +4,168 @@
 > Built by `/masflow map` (researcher `survey` → documenter `map`) and kept current by the documenter in Phase 6.
 > Every story is linked to a capability ID (`capability:` in the handoff front matter).
 > Status: `live` · `beta` · `building` · `planned` · `deprecated`
+> Paths are relative to `/home/jarloyz/estudio/pixelforge-app/web` (W) unless they start with `docs/` or `DECISIONS.md`. Doc refs: P = docs/PLAN.md, A = docs/ARCHITECTURE.md, S = docs/SPEC.md, D = DECISIONS.md, C = .masflow/core_architecture.md (line numbers as of 2026-12-01).
+> Mapped 2026-12-01 from two surveys (starter kit code, planned product). Nothing Pixelforge-specific is implemented yet.
 
 ## Areas
 | Area | Purpose | Capabilities |
 |---|---|---|
+| AUTH | Account access (Laravel Fortify, starter kit) | CAP-AUTH-01, CAP-AUTH-02, CAP-AUTH-03 |
+| SHELL | Landing and dashboard shell | CAP-SHELL-01 |
+| ACCT | User account settings (starter kit) | CAP-ACCT-01, CAP-ACCT-02, CAP-ACCT-03 |
+| PROVIDER | Integration with the Pixelforge API | CAP-PROVIDER-01 |
+| BILLING | Money, pricing, ledger, credits | CAP-BILLING-01, CAP-BILLING-02 |
+| GEN | Image generation lifecycle: create, webhook, history | CAP-GEN-01, CAP-GEN-02, CAP-GEN-03 |
+| OPS | Deploy and processes | CAP-OPS-01 |
+| ADMIN | Admin reporting | CAP-ADMIN-01 |
 
-<!-- Capability template:
-### CAP-<AREA>-<NN> — <Capability name>
-- **Area:** <area> · **Status:** live | beta | building | planned | deprecated · **Project(s):** <project>
-- **User value:** who uses it and what they get (one sentence).
-- **Entry points:** routes / API endpoints / commands / jobs / schedules / webhooks / admin screens (with paths).
-- **Components:** canonical names from functional_map.md.
-- **Data & integrations:** tables/collections/external services it depends on.
-- **Stories:** HU-XXX, HU-YYY · **Docs/plans:** links.
-- **Gaps & risks:** known missing pieces (link board items).
--->
+## AUTH
+
+### CAP-AUTH-01 — Registration
+- **Area:** AUTH · **Status:** live · **Project(s):** pixelforge
+- **User value:** a visitor creates an account.
+- **Entry points:** Fortify registration route; `Features::registration()` config/fortify.php:146; view `auth/Register` FortifyServiceProvider.php:66-68.
+- **Components:** CreateNewUser, FortifyServiceProvider, page `resources/js/pages/auth/Register.vue`.
+- **Data & integrations:** `users` table.
+- **Stories:** starter kit (D #0) · **Docs/plans:** tests `tests/Feature/Auth/RegistrationTest.php`.
+- **Gaps & risks:** none.
+
+### CAP-AUTH-02 — Login and logout
+- **Area:** AUTH · **Status:** live · **Project(s):** pixelforge
+- **User value:** a user signs in and out.
+- **Entry points:** Fortify login/logout routes; view `auth/Login` FortifyServiceProvider.php:51-54; rate limiter `login` 5/min per email+IP :78-82.
+- **Components:** FortifyServiceProvider, page `resources/js/pages/auth/Login.vue`.
+- **Data & integrations:** `users`, `sessions` tables.
+- **Stories:** starter kit (D #0) · **Docs/plans:** tests `tests/Feature/Auth/AuthenticationTest.php`.
+- **Gaps & risks:** two-factor is NOT enabled (config/fortify.php:145-148) though `app/Models/User.php:19-21,27` references two_factor fields with no migration; see board.
+
+### CAP-AUTH-03 — Password reset
+- **Area:** AUTH · **Status:** live · **Project(s):** pixelforge
+- **User value:** a user recovers access by email.
+- **Entry points:** Fortify forgot/reset routes; `Features::resetPasswords()` config/fortify.php:147; views FortifyServiceProvider.php:56-64.
+- **Components:** ResetUserPassword, pages `auth/ForgotPassword.vue`, `auth/ResetPassword.vue`.
+- **Data & integrations:** `password_reset_tokens` (migration 0001_01_01_000000), mail config.
+- **Stories:** starter kit (D #0) · **Docs/plans:** tests `tests/Feature/Auth/PasswordResetTest.php`.
+- **Gaps & risks:** none.
+
+## SHELL
+
+### CAP-SHELL-01 — Landing and dashboard shell
+- **Area:** SHELL · **Status:** live · **Project(s):** pixelforge
+- **User value:** the entry pages; the dashboard is a placeholder to be replaced by the Pixelforge pages.
+- **Entry points:** `/` (Inertia Welcome) routes/web.php:5; `dashboard` behind `auth`+`verified` routes/web.php:7-9.
+- **Components:** pages `Welcome.vue`, `Dashboard.vue`; layouts `resources/js/layouts`; AppShell, AppSidebar, AppHeader, NavMain, NavUser.
+- **Data & integrations:** none.
+- **Stories:** starter kit · **Docs/plans:** tests `tests/Feature/DashboardTest.php`, `tests/Feature/ExampleTest.php`.
+- **Gaps & risks:** `verified` middleware is applied but email verification is not enabled (User does not implement MustVerifyEmail); see board.
+
+## ACCT
+
+### CAP-ACCT-01 — Profile edit, update and delete
+- **Area:** ACCT · **Status:** live · **Project(s):** pixelforge
+- **User value:** a user manages their profile and can delete the account.
+- **Entry points:** routes/settings.php:10-11,15; ProfileController edit/update/destroy (:20, :31, :49).
+- **Components:** ProfileController, ProfileUpdateRequest, ProfileDeleteRequest, ProfileValidationRules, page `settings/Profile.vue`.
+- **Data & integrations:** `users`.
+- **Stories:** starter kit · **Docs/plans:** tests `tests/Feature/Settings/ProfileUpdateTest.php`.
+- **Gaps & risks:** none.
+
+### CAP-ACCT-02 — Password change
+- **Area:** ACCT · **Status:** live · **Project(s):** pixelforge
+- **User value:** a user changes their password.
+- **Entry points:** `PUT settings/password` throttle 6/min routes/settings.php:20-22; security page :17-18.
+- **Components:** SecurityController (edit :18-25, update :30-39), PasswordUpdateRequest, PasswordValidationRules, page `settings/Security.vue`.
+- **Data & integrations:** `users`.
+- **Stories:** starter kit · **Docs/plans:** tests `tests/Feature/Settings/SecurityTest.php`.
+- **Gaps & risks:** SecurityController::edit injects TwoFactorAuthenticationRequest while two-factor is disabled.
+
+### CAP-ACCT-03 — Appearance
+- **Area:** ACCT · **Status:** live · **Project(s):** pixelforge
+- **User value:** a user picks light/dark/system theme (client-side).
+- **Entry points:** routes/settings.php:24; page `settings/Appearance.vue`.
+- **Components:** HandleAppearance middleware, composable `useAppearance.ts`, `AppearanceTabs.vue`.
+- **Data & integrations:** none.
+- **Stories:** starter kit · **Docs/plans:** none.
+- **Gaps & risks:** no test.
+
+## PROVIDER
+
+### CAP-PROVIDER-01 — Pixelforge config and client
+- **Area:** PROVIDER · **Status:** planned · **Project(s):** pixelforge
+- **User value:** the app talks to Pixelforge with typed errors (RateLimited with retryAfter, Overloaded, Validation, ContentPolicy, DailyLimit) so callers can react per case.
+- **Entry points:** none public; `services.pixelforge` config key (webhook_secret, base_url).
+- **Components:** planned PixelforgeClient, ImageProvider interface, typed exceptions (A:39-41, A:107-110, A:16, C:22).
+- **Data & integrations:** Pixelforge API (S:54-55 auth and error table, S:65 limits and idempotency); keys only in `.env`; tests use `Http::fake()`.
+- **Stories:** HU1 (required) · **Docs/plans:** P:65-72, A:39-41, A:107-110, C:8.
+- **Gaps & risks:** see data.gaps 1, 3, 8 in the map report; board card HU1 is stale.
+
+## BILLING
+
+### CAP-BILLING-01 — Money and pricing
+- **Area:** BILLING · **Status:** planned · **Project(s):** pixelforge
+- **User value:** the user is charged provider cost + 25%, rounded up, in integer nanodollars; estimates are min/max.
+- **Entry points:** none public; consumed by generation capabilities.
+- **Components:** planned Money, Markup (app/Domain/Money), PricingService (app/Domain/Pricing).
+- **Data & integrations:** `GET /v1/pricing` (S:135-172); `ledger_entries` (A:54).
+- **Stories:** HU2 (required) · **Docs/plans:** P:69-72, P:24-41, A:31-33, A:89-92, D #1-3, #17-18.
+- **Gaps & risks:** brick/math has no DECISIONS entry (P:28); behaviour when pricing is unreachable unspecified.
+
+### CAP-BILLING-02 — Credits and balances (bonus)
+- **Area:** BILLING · **Status:** planned · **Project(s):** pixelforge
+- **User value:** a user buys fake credits; the max estimate is held, released, and generation is blocked if unaffordable.
+- **Entry points:** planned page Credits (A:43).
+- **Components:** planned balance derived from ledger (A:57).
+- **Data & integrations:** `ledger_entries` types credit_purchase, hold, hold_release (A:54).
+- **Stories:** HU8 (bonus, only after HU1-HU6) · **Docs/plans:** P:90-94, A:54, A:57, S:27.
+- **Gaps & risks:** no DECISIONS entry; hold uniqueness and balance derivation unspecified.
+
+## GEN
+
+### CAP-GEN-01 — Create generation
+- **Area:** GEN · **Status:** planned · **Project(s):** pixelforge
+- **User value:** a user submits prompt, size, quality and up to 4 reference URLs and sees a server-computed live estimate.
+- **Entry points:** planned page Generate (A:43); estimate endpoint (unnamed); submit job (A:75-77).
+- **Components:** planned RequestGeneration, SubmitGeneration (job; P calls it SubmitGenerationJob), GenerationStatus enum, `generations` model.
+- **Data & integrations:** `generations` (local UUID = Idempotency-Key = metadata.local_id); `POST /v1/generations` (S:65-96).
+- **Stories:** HU3 (required) · **Docs/plans:** P:73-75, A:71-77, A:83-84, D #3,#4,#8,#14,#15,#17.
+- **Gaps & risks:** route paths, retry cap, ~10 min concurrency wait unspecified; 409 idempotency_key_reused mapping.
+
+### CAP-GEN-02 — Webhook ingestion and charging
+- **Area:** GEN · **Status:** planned · **Project(s):** pixelforge
+- **User value:** the generation reaches its final state and is charged exactly once.
+- **Entry points:** `POST /webhooks/pixelforge` (S:220, outside CSRF S:248, A:42); queued apply job (A:81, P:79).
+- **Components:** planned webhook controller, signature verifier, ApplyProviderUpdate (P calls it ApplyGenerationUpdate), transition rule.
+- **Data & integrations:** `webhook_events` inbox (unique event_id), `ledger_entries` (unique generation_id+type), `generations`; webhooks S:207-248.
+- **Stories:** HU4 (required) · **Docs/plans:** P:76-79, A:59-67, A:78-81, D #5-7, #16, S:207-248.
+- **Gaps & risks:** generations.completed_at missing from A:56.
+
+### CAP-GEN-03 — History and live status
+- **Area:** GEN · **Status:** planned · **Project(s):** pixelforge
+- **User value:** a user sees every generation with status, estimate, actual cost, image and error, updated live.
+- **Entry points:** planned page History (A:43); Inertia polling; scheduler every minute polling stuck generations (A:82, D #9, #15).
+- **Components:** planned history controller, scheduled poll command.
+- **Data & integrations:** `generations`; `GET /v1/generations/{id}` (S:96), `GET /v1/generations` (S:97-103).
+- **Stories:** HU5 (required) · **Docs/plans:** P:80-82, P:58, A:82-85, D #9, #10, #12.
+- **Gaps & risks:** UI poll 3 s and stuck threshold 2 min not in DECISIONS.
+
+## OPS
+
+### CAP-OPS-01 — Isolated public deploy
+- **Area:** OPS · **Status:** planned · **Project(s):** pixelforge
+- **User value:** the reviewer can use the app online with ~10 varied generations already present.
+- **Entry points:** processes `queue:work` and `schedule:run` (A:113, C:9).
+- **Components:** none yet; W/compose.yaml has only `laravel.test` and `pgsql`.
+- **Data & integrations:** host choice (A:111, P:3 vs S:31).
+- **Stories:** HU6 (required) · **Docs/plans:** P:83-88, A:111-114, C:12, S:31-33.
+- **Gaps & risks:** deploy host has no DECISIONS entry; compose lacks worker and scheduler (C:9).
+
+## ADMIN
+
+### CAP-ADMIN-01 — Admin spend report (bonus)
+- **Area:** ADMIN · **Status:** planned · **Project(s):** pixelforge
+- **User value:** an admin sees spend per UTC day and user, compared with Pixelforge `/v1/usage`.
+- **Entry points:** planned page Admin/Report (A:43).
+- **Components:** planned ReconcileUsage (A:38).
+- **Data & integrations:** `ledger_entries`, `GET /v1/usage` (S:173-206).
+- **Stories:** HU7 (bonus, only after HU1-HU6) · **Docs/plans:** P:89, A:38, S:26.
+- **Gaps & risks:** how an admin is identified is unspecified; no DECISIONS entry.

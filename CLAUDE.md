@@ -3,7 +3,7 @@
 Take-home assessment for **PromptEdit (Senior Product Engineer)**. Read these before doing anything:
 
 1. [docs/SPEC.md](docs/SPEC.md): the assessment and the Pixelforge API, copied on 30-nov-2026.
-2. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): layers, event model, transition rule, tests.
+2. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): layers, data model, transition rule, tests.
 3. [docs/PLAN.md](docs/PLAN.md): the money maths, the stories (HU1–HU8) and the manual test table. It's written in Spanish.
 4. [DECISIONS.md](DECISIONS.md): update it whenever a choice is made.
 
@@ -19,7 +19,7 @@ Take-home assessment for **PromptEdit (Senior Product Engineer)**. Read these be
 - **Correctness over polish.** The required part comes first (HU1–HU6); the bonus stories (HU7–HU8) are only for when everything else passes.
 - **No PHP on the host.** Run PHP, Composer and Artisan through Docker (Sail or the project's compose file).
 - **Before choosing a stack:**
-  - Present Jetstream (Inertia) vs the Laravel 12 Vue starter kit (DECISIONS.md #0) with pros and cons, and wait for the author's choice.
+  - The stack is decided (DECISIONS.md #0): the Laravel 13 Vue starter kit, already scaffolded in `web/` and run with Sail.
   - The repository is a monorepo (DECISIONS.md #13): scaffold the Laravel app into `web/`. Don't delete `docs/`, `CLAUDE.md` or `DECISIONS.md`.
 - **Public repository:** this repo will be public.
   - Never commit `.env`, API keys or `whsec_` secrets.

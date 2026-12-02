@@ -3,6 +3,7 @@
 > "What does X?" / "Where is X?" — one entry per canonical component (Action, Service, Job, Gateway, Pipeline).
 > Maintained by the `documenter`. Read by `planner`, `researcher` and `architect` to prevent duplicate implementations.
 > Production components only (tests are found next to them; do not list test classes). Each entry links its capability: `**Capability:** CAP-...`.
+> Paths relative to `/home/jarloyz/estudio/pixelforge-app/web`. Planned components (docs/ARCHITECTURE.md:28-44) are listed in the last section until implemented; names there may change (see product_map gaps).
 
 <!-- Entry template:
 ### <CanonicalName>
@@ -13,3 +14,80 @@
 - **Status:** active | deprecated | pending-removal
 - **Superseded by:** — 
 -->
+
+## Auth
+
+### CreateNewUser
+- **Responsibility:** creates a user from registration input.
+- **Entry point:** `CreateNewUser::create` — `app/Actions/Fortify/CreateNewUser.php`
+- **Called by:** Fortify registration (bound in `app/Providers/FortifyServiceProvider.php:43`).
+- **Calls:** PasswordValidationRules, ProfileValidationRules, `User`.
+- **Status:** active · **Capability:** CAP-AUTH-01
+- **Superseded by:** —
+
+### ResetUserPassword
+- **Responsibility:** sets a new password from a reset token.
+- **Entry point:** `ResetUserPassword::reset` — `app/Actions/Fortify/ResetUserPassword.php`
+- **Called by:** Fortify password reset (bound `FortifyServiceProvider.php:42`).
+- **Calls:** PasswordValidationRules, `User`.
+- **Status:** active · **Capability:** CAP-AUTH-03
+- **Superseded by:** —
+
+### FortifyServiceProvider
+- **Responsibility:** wires Fortify actions, views and the login rate limiter.
+- **Entry point:** `FortifyServiceProvider::boot` — `app/Providers/FortifyServiceProvider.php`
+- **Called by:** `bootstrap/providers.php`.
+- **Calls:** Fortify, CreateNewUser, ResetUserPassword.
+- **Status:** active · **Capability:** CAP-AUTH-01, CAP-AUTH-02, CAP-AUTH-03
+- **Superseded by:** —
+
+## Account
+
+### ProfileController
+- **Responsibility:** shows, updates and deletes the user profile.
+- **Entry point:** `ProfileController::edit|update|destroy` — `app/Http/Controllers/Settings/ProfileController.php` (SRP smell candidate: three actions; standard Laravel resource controller).
+- **Called by:** `routes/settings.php:10-11,15`.
+- **Calls:** ProfileUpdateRequest, ProfileDeleteRequest.
+- **Status:** active · **Capability:** CAP-ACCT-01
+- **Superseded by:** —
+
+### SecurityController
+- **Responsibility:** shows the security page and updates the password.
+- **Entry point:** `SecurityController::edit|update` — `app/Http/Controllers/Settings/SecurityController.php`
+- **Called by:** `routes/settings.php:17-22`.
+- **Calls:** PasswordUpdateRequest, TwoFactorAuthenticationRequest.
+- **Status:** active · **Capability:** CAP-ACCT-02
+- **Superseded by:** —
+
+### HandleAppearance
+- **Responsibility:** shares the appearance preference with the view.
+- **Entry point:** `HandleAppearance::handle` — `app/Http/Middleware/HandleAppearance.php`
+- **Called by:** web middleware (`bootstrap/app.php:20-24`).
+- **Calls:** —
+- **Status:** active · **Capability:** CAP-ACCT-03
+- **Superseded by:** —
+
+## Shell
+
+### HandleInertiaRequests
+- **Responsibility:** shares global props with Inertia pages.
+- **Entry point:** `HandleInertiaRequests::share` — `app/Http/Middleware/HandleInertiaRequests.php`
+- **Called by:** web middleware (`bootstrap/app.php`).
+- **Calls:** —
+- **Status:** active · **Capability:** CAP-SHELL-01
+- **Superseded by:** —
+
+## Planned (not implemented; no entry point yet)
+
+| Component | Responsibility (one sentence) | Planned location | Capability | Docs |
+|---|---|---|---|---|
+| PixelforgeClient (implements ImageProvider) | calls the Pixelforge API and raises typed errors | app/Infrastructure/Pixelforge | CAP-PROVIDER-01 | A:39-41, A:16 |
+| Money / Markup | holds integer nanodollars and applies the 25% markup rounded up | app/Domain/Money | CAP-BILLING-01 | A:31-33, P:24-41 |
+| PricingService | computes estimate (min/max) and actual cost | app/Domain/Pricing | CAP-BILLING-01 | A:89-92, P:69-72 |
+| GenerationStatus | orders generation states and enforces the transition rule | app/Domain/Generation | CAP-GEN-02 | A:61-67, D #7 |
+| RequestGeneration | creates the local queued generation | app/Application | CAP-GEN-01 | A:35, P:73-75 |
+| SubmitGeneration (job; P: SubmitGenerationJob) | submits a generation to Pixelforge idempotently | app/Application | CAP-GEN-01 | A:75-77 |
+| Webhook controller + signature verifier | verifies HMAC and stores the event in the inbox | app/Http, app/Infrastructure/Pixelforge | CAP-GEN-02 | A:42, A:78-81 |
+| ApplyProviderUpdate (job; P: ApplyGenerationUpdate) | applies one stored event as a transition and charge in one transaction | app/Application | CAP-GEN-02 | A:81, P:79 |
+| Stuck-generation poller (scheduled) | polls Pixelforge for generations stuck in a non-final state | schedule, every minute | CAP-GEN-03 | A:82, D #9 |
+| ReconcileUsage (bonus) | compares local spend with `/v1/usage` | app/Application | CAP-ADMIN-01 | A:38 |

@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "accepted_at": "2026-12-01T20:01:30-06:00",
+  "reason": "Baseline inicial: workspace nuevo, 0 hallazgos",
+  "rules": {
+    "blocked_incomplete": true,
+    "board_text_loss": true,
+    "closure_marker": true,
+    "duplicate_id": true,
+    "no_track": true,
+    "parked_orphan": true,
+    "uncommitted_slice": true,
+    "unmerged_branch": true
+  },
+  "projects": [
+    "pixelforge"
+  ],
+  "findings": {
+    "blocked_incomplete": [],
+    "board_text_loss": [],
+    "closure_marker": [],
+    "duplicate_id": [],
+    "no_track": [],
+    "parked_orphan": [],
+    "uncommitted_slice": [],
+    "unmerged_branch": []
+  }
+}

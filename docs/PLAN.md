@@ -63,7 +63,7 @@ Lo difícil no es la UI. Son cuatro cosas:
 ## 4. Historias para MAS-Flow (track `standard`, pack `laravel`)
 
 1. **HU1 · Base.**
-   - Laravel 12 con el starter kit de **Vue + Inertia** (trae login).
+   - Laravel 13 con el starter kit de **Vue + Inertia** (trae login).
    - `config/services.php` con `pixelforge.key`, `webhook_secret` y `base_url`.
    - `PixelforgeClient` (Http::) con errores tipados: `RateLimited(retryAfter)`, `Overloaded`, `Validation`, `ContentPolicy`, `DailyLimit`.
 2. **HU2 · Dinero (con tests primero).**
