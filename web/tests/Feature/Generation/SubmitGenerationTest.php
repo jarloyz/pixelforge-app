@@ -229,6 +229,27 @@ class SubmitGenerationTest extends TestCase
         $this->assertStringEndsWith('You were not charged.', (string) $generation->error_message);
     }
 
+    public function test_does_not_fail_a_row_whose_submit_was_accepted_by_another_job(): void
+    {
+        $generation = Generation::factory()->create();
+        // While this job waits for its answer, another job's submit is accepted and stored.
+        Http::fake([self::URL => function () use ($generation) {
+            Generation::whereKey($generation->id)->update(['provider_id' => 'gen_accepted_elsewhere']);
+
+            return Http::response($this->error('overloaded'), 503);
+        }]);
+        Queue::fake();
+
+        $this->submit($generation, 5);
+
+        Queue::assertNothingPushed();
+        $generation->refresh();
+        $this->assertSame(GenerationStatus::Queued, $generation->status);
+        $this->assertSame('gen_accepted_elsewhere', $generation->provider_id);
+        $this->assertNull($generation->error_code);
+        $this->assertNull($generation->error_message);
+    }
+
     public function test_concurrency_limit_requeues_without_spending_an_attempt(): void
     {
         Http::fake([self::URL => Http::response($this->error('concurrency_limit_exceeded'), 429)]);

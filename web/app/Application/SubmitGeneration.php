@@ -208,7 +208,8 @@ class SubmitGeneration implements ShouldQueue
         $failed = DB::transaction(function () use ($generation, $errorCode, $errorMessage): bool {
             $row = Generation::whereKey($generation->id)->lockForUpdate()->first();
 
-            if ($row === null || ! $row->status->canTransitionTo(GenerationStatus::Failed)) {
+            // A provider id means another job's submit was accepted: the provider's updates decide the end state.
+            if ($row === null || $row->provider_id !== null || ! $row->status->canTransitionTo(GenerationStatus::Failed)) {
                 return false;
             }
 
