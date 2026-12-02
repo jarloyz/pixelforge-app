@@ -519,6 +519,23 @@ class PixelforgeClientTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_create_generation_rejects_an_empty_idempotency_key(): void
+    {
+        Http::fake(['*' => Http::response($this->generation(), 200)]);
+
+        try {
+            (new PixelforgeClient)->createGeneration(['prompt' => 'a cat'], '');
+            $this->fail('PixelforgeError was not thrown');
+        } catch (PixelforgeError $e) {
+            $this->assertSame(PixelforgeError::class, $e::class);
+            $this->assertSame('Pixelforge idempotency key is not valid', $e->getMessage());
+            $this->assertNull($e->status);
+            $this->assertNull($e->providerCode);
+        }
+
+        Http::assertNothingSent();
+    }
+
     /**
      * @return array<string, array{string|null}>
      */

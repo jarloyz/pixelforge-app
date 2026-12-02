@@ -12,7 +12,6 @@ use App\Infrastructure\Pixelforge\Exceptions\PixelforgeError;
 use App\Infrastructure\Pixelforge\Exceptions\RateLimited;
 use App\Infrastructure\Pixelforge\Exceptions\Validation;
 use GuzzleHttp\Exception\TransferException;
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -30,6 +29,11 @@ final class PixelforgeClient
      */
     public function createGeneration(array $parameters, string $idempotencyKey): array
     {
+        // A key that cannot identify the request would let a retry create a second generation.
+        if ($idempotencyKey === '') {
+            throw new PixelforgeError('Pixelforge idempotency key is not valid');
+        }
+
         return $this->send('POST', '/generations', $parameters, $idempotencyKey);
     }
 
@@ -54,7 +58,8 @@ final class PixelforgeClient
      * Run one request and return the decoded body or throw a PixelforgeError. Never retries.
      *
      * The request and the response (which can carry the key in their headers) stay inside this method:
-     * they are never an argument of a call that can throw, so no exception trace can hold them.
+     * the key, the request and the response never reach an exception constructor or anything chained.
+     * retryAfter() receives the response, but it only reads one header and never throws.
      *
      * @param  array<string, mixed>  $parameters
      * @return array<string, mixed>
@@ -73,7 +78,7 @@ final class PixelforgeClient
 
         try {
             $response = $method === 'POST' ? $request->post($url, $parameters) : $request->get($url);
-        } catch (ConnectionException|HttpClientException|TransferException) {
+        } catch (HttpClientException|TransferException) {
             // The framework text can include the URL or cURL details, and the exception is not chained.
             throw new PixelforgeError('Pixelforge connection failed');
         }
