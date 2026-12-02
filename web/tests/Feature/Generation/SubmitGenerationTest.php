@@ -134,7 +134,10 @@ class SubmitGenerationTest extends TestCase
             'retry-after header' => [503, ['Retry-After' => '2'], $overloaded, 1, 2],
             'backoff on attempt 3' => [503, [], $overloaded, 3, 8],
             'rate limit header' => [429, ['Retry-After' => '30'], $rateLimited, 1, 30],
-            'large retry-after is respected' => [503, ['Retry-After' => '9999'], $overloaded, 1, 9999],
+            'large retry-after is respected' => [503, ['Retry-After' => '3000'], $overloaded, 1, 3000],
+            'retry-after at the bound' => [503, ['Retry-After' => '3600'], $overloaded, 1, 3600],
+            'retry-after over the bound is bounded' => [503, ['Retry-After' => '9999'], $overloaded, 1, 3600],
+            'absurd retry-after is bounded' => [503, ['Retry-After' => '99999999999999999999'], $overloaded, 1, 3600],
             'retry-after 0 waits the backoff' => [503, ['Retry-After' => '0'], $overloaded, 2, 4],
         ];
     }
@@ -195,6 +198,31 @@ class SubmitGenerationTest extends TestCase
         $this->submit($generation, 2);
 
         Queue::assertPushed(SubmitGeneration::class, fn (SubmitGeneration $job): bool => $job->attempt === 2 && $job->delay === 1);
+        $this->assertSame(GenerationStatus::Queued, $generation->refresh()->status);
+    }
+
+    /**
+     * @return array<string, array{string, int}>
+     */
+    public static function concurrencyWaits(): array
+    {
+        return [
+            'retry-after at the bound' => ['3600', 3600],
+            'retry-after over the bound is bounded' => ['9999', 3600],
+            'absurd retry-after is bounded' => ['99999999999999999999', 3600],
+        ];
+    }
+
+    #[DataProvider('concurrencyWaits')]
+    public function test_concurrency_retry_after_is_bounded(string $retryAfter, int $delay): void
+    {
+        Http::fake([self::URL => Http::response($this->error('concurrency_limit_exceeded'), 429, ['Retry-After' => $retryAfter])]);
+        Queue::fake();
+        $generation = Generation::factory()->create();
+
+        $this->submit($generation, 2);
+
+        Queue::assertPushed(SubmitGeneration::class, fn (SubmitGeneration $job): bool => $job->attempt === 2 && $job->delay === $delay);
         $this->assertSame(GenerationStatus::Queued, $generation->refresh()->status);
     }
 

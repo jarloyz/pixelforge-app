@@ -229,6 +229,27 @@ class GenerateTest extends TestCase
         Queue::assertPushed(SubmitGeneration::class, 10);
     }
 
+    public function test_estimate_calls_do_not_use_up_the_store_limit(): void
+    {
+        $this->fakePricing();
+        Queue::fake();
+        $this->actingAs(User::factory()->create());
+        $estimate = ['prompt' => 'hello', 'size' => '1024x1024', 'quality' => 'low', 'reference_image_count' => 0];
+
+        for ($i = 0; $i < 15; $i++) {
+            $this->postJson(route('generations.estimate'), $estimate)->assertOk();
+        }
+
+        for ($i = 0; $i < 10; $i++) {
+            $this->post(route('generations.store'), $this->validInput())
+                ->assertRedirect(route('generations.create'));
+        }
+
+        $this->post(route('generations.store'), $this->validInput())->assertStatus(429);
+
+        $this->assertSame(10, Generation::count());
+    }
+
     /**
      * @return array<string, array{0: array<string, mixed>, 1: string}>
      */

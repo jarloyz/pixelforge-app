@@ -10,10 +10,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('generate', [GenerationController::class, 'create'])->name('generations.create');
     Route::post('generations/estimate', [GenerationController::class, 'estimate'])
-        ->middleware('throttle:120,1')
+        ->middleware('throttle:120,1,generations-estimate')
         ->name('generations.estimate');
     Route::post('generations', [GenerationController::class, 'store'])
-        ->middleware('throttle:10,1')
+        ->middleware('throttle:10,1,generations-store')
         ->name('generations.store');
 });
 
