@@ -85,6 +85,13 @@ class ApplyProviderUpdate implements ShouldQueue
         $snapshotId = $this->snapshotId();
 
         if ($row->provider_id !== null && $row->provider_id !== $snapshotId) {
+            Log::warning('Provider update ignored, the provider id does not match', [
+                'generation_id' => $row->id,
+                'stored_provider_id' => $row->provider_id,
+                'snapshot_provider_id' => $snapshotId,
+                'event_id' => $this->eventId,
+            ]);
+
             return;
         }
 

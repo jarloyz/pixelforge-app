@@ -190,6 +190,29 @@ class SubmitGenerationTest extends TestCase
         $this->assertEquals(now()->addSeconds($delay), $generation->refresh()->next_submit_at);
     }
 
+    public function test_a_second_job_for_the_same_row_sends_nothing_while_a_retry_is_scheduled(): void
+    {
+        Http::fake([self::URL => Http::response($this->accepted(), 202)]);
+        $generation = Generation::factory()->create(['next_submit_at' => now()->addMinutes(2)]);
+
+        $this->submit($generation);
+
+        Http::assertNothingSent();
+        $this->assertNull($generation->refresh()->provider_id);
+    }
+
+    public function test_the_scheduled_retry_itself_runs_when_it_is_due(): void
+    {
+        Http::fake([self::URL => Http::response($this->accepted(), 202)]);
+        $due = now()->addMinutes(2)->toImmutable();
+        $generation = Generation::factory()->create(['next_submit_at' => $due]);
+
+        (new SubmitGeneration($generation->id, 2, $due->getTimestamp()))->handle(app(ImageProvider::class));
+
+        Http::assertSentCount(1);
+        $this->assertNotNull($generation->refresh()->provider_id);
+    }
+
     public function test_fails_readably_after_5_attempts(): void
     {
         Http::fake([self::URL => Http::response($this->error('overloaded'), 503)]);

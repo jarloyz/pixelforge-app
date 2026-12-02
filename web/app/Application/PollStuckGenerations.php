@@ -81,7 +81,8 @@ class PollStuckGenerations
 
     private function submitAgain(Generation $row): bool
     {
-        if ($row->next_submit_at !== null && $row->next_submit_at->isFuture()) {
+        // A submit job was dispatched or scheduled recently (or is due later): do not start a second chain.
+        if ($row->next_submit_at !== null && $row->next_submit_at->greaterThan(now()->subSeconds(self::STUCK_AFTER_SECONDS))) {
             return false;
         }
 

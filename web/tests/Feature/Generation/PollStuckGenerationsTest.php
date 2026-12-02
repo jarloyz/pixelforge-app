@@ -6,10 +6,12 @@ namespace Tests\Feature\Generation;
 
 use App\Application\ApplyProviderUpdate;
 use App\Application\PollStuckGenerations;
+use App\Application\RequestGeneration;
 use App\Application\SubmitGeneration;
 use App\Domain\Generation\GenerationStatus;
 use App\Infrastructure\Persistence\Generation;
 use App\Infrastructure\Persistence\LedgerEntry;
+use App\Models\User;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Log\Events\MessageLogged;
@@ -246,6 +248,23 @@ class PollStuckGenerationsTest extends TestCase
 
         Queue::assertNothingPushed();
         $this->assertTrue($generation->refresh()->next_submit_at?->isFuture() ?? false);
+    }
+
+    public function test_first_job_not_yet_run_is_not_submitted_again(): void
+    {
+        Queue::fake();
+        $body = json_decode((string) file_get_contents(base_path('tests/Fixtures/pixelforge_pricing.json')), true);
+        Http::fake(['https://pixelforge.test/v1/pricing' => Http::response($body, 200)]);
+        $generation = app(RequestGeneration::class)->handle(User::factory()->create(), 'A lighthouse', '1024x1024', 'medium', []);
+        Queue::assertPushed(SubmitGeneration::class, 1);
+
+        // The row looks stuck by updated_at, but its first job was dispatched just now.
+        $this->stuck($generation);
+
+        $this->assertSame(0, $this->run_poller());
+
+        Queue::assertPushed(SubmitGeneration::class, 1);
+        $this->assertNotNull($generation->refresh()->next_submit_at);
     }
 
     public function test_resubmit_is_not_repeated_on_the_next_minute(): void

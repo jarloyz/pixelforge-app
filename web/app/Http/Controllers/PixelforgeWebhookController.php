@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\Log;
  */
 class PixelforgeWebhookController extends Controller
 {
+    private const MAX_DELIVERY_ATTEMPT = 1000;
+
     public function __invoke(Request $request): Response
     {
         // Verified against the raw body, before any JSON decoding.
@@ -52,7 +54,7 @@ class PixelforgeWebhookController extends Controller
             'event_id' => $eventId,
             'type' => $type,
             'payload' => $payload,
-            'delivery_attempt' => ctype_digit($attempt) ? (int) $attempt : null,
+            'delivery_attempt' => $this->deliveryAttempt($attempt),
             'received_at' => now(),
         ]);
 
@@ -72,5 +74,17 @@ class PixelforgeWebhookController extends Controller
         }
 
         return response()->noContent();
+    }
+
+    /**
+     * Informational only (the header is not signed): anything that is not a small number is stored as null.
+     */
+    private function deliveryAttempt(string $header): ?int
+    {
+        if (! ctype_digit($header) || strlen($header) > 4 || (int) $header > self::MAX_DELIVERY_ATTEMPT) {
+            return null;
+        }
+
+        return (int) $header;
     }
 }

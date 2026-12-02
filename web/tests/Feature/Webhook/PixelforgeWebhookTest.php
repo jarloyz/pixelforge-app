@@ -188,6 +188,31 @@ class PixelforgeWebhookTest extends TestCase
         return $this->postRaw($body, secret: $signWith);
     }
 
+    public function test_invalid_json_with_bad_signature_is_rejected_as_invalid_signature(): void
+    {
+        Queue::fake();
+
+        $response = $this->postRaw('not json', secret: 'another-secret');
+
+        $response->assertStatus(400);
+        $this->assertSame('Invalid signature.', $response->getContent());
+        $this->assertSame(0, WebhookEvent::count());
+        Queue::assertNothingPushed();
+    }
+
+    public function test_oversized_delivery_attempt_is_stored_as_null(): void
+    {
+        Queue::fake();
+        $row = Generation::factory()->processing()->create();
+        $event = $this->event('evt_big', 'generation.succeeded', $this->snapshot($row));
+
+        $this->postSigned($event, headers: ['HTTP_PIXELFORGE_DELIVERY_ATTEMPT' => '99999999999999999999'])->assertNoContent();
+
+        $stored = WebhookEvent::where('event_id', 'evt_big')->firstOrFail();
+        $this->assertNull($stored->delivery_attempt);
+        Queue::assertPushed(ApplyProviderUpdate::class, 1);
+    }
+
     public function test_old_or_future_timestamp_is_rejected(): void
     {
         Queue::fake();

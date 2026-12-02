@@ -329,6 +329,49 @@ class ApplyProviderUpdateTest extends TestCase
         $this->assertSame(0, LedgerEntry::count());
     }
 
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function unsafeImageUrls(): array
+    {
+        return [
+            'javascript scheme' => ['javascript:alert(1)'],
+            'data scheme' => ['data:image/png;base64,AA'],
+            'plain http' => ['http://example.com/a.png'],
+        ];
+    }
+
+    #[DataProvider('unsafeImageUrls')]
+    public function test_unsafe_image_url_is_not_stored(string $url): void
+    {
+        $row = Generation::factory()->processing()->create();
+
+        $this->apply($this->snapshot($row, ['image_url' => $url]));
+
+        $fresh = $row->fresh();
+        $this->assertNull($fresh->image_url);
+        $this->assertSame(GenerationStatus::Succeeded, $fresh->status);
+        $this->assertSame(381887500, $fresh->charge_nanodollars);
+        $this->assertSame(1, LedgerEntry::where('type', LedgerEntry::TYPE_CHARGE)->count());
+    }
+
+    public function test_provider_id_mismatch_is_logged_with_ids_only(): void
+    {
+        Log::spy();
+        $row = Generation::factory()->processing()->create();
+
+        $this->apply($this->snapshot($row, ['id' => 'gen_SOMEONE_ELSE', 'prompt' => 'SECRET-PROMPT-TEXT']));
+
+        Log::shouldHaveReceived('warning')->once()->withArgs(function (string $message, array $context) use ($row): bool {
+            return $context === [
+                'generation_id' => $row->id,
+                'stored_provider_id' => $row->provider_id,
+                'snapshot_provider_id' => 'gen_SOMEONE_ELSE',
+                'event_id' => null,
+            ] && ! str_contains($message, 'SECRET-PROMPT-TEXT');
+        });
+    }
+
     public function test_row_is_found_by_provider_id_when_metadata_has_no_local_id(): void
     {
         $row = Generation::factory()->processing()->create();
