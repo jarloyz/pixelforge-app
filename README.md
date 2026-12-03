@@ -81,7 +81,7 @@ Production runs four containers from `web/compose.prod.yaml`, all with `restart:
 
 | Service | What it runs |
 |---|---|
-| `app` | nginx + PHP-FPM (`serversideup/php:8.5-fpm-nginx`), port `APP_HTTP_PORT` (default 8080). On start it runs the migrations and caches config, routes, views and events. |
+| `app` | nginx + PHP-FPM (`serversideup/php:8.5-fpm-nginx`), published only on `127.0.0.1:APP_HTTP_PORT` (default 8080). On start it runs the migrations and caches config, routes, views and events. |
 | `worker` | `php artisan queue:work` (one process, no `--tries`: the submit job counts its own attempts, DECISIONS #44) |
 | `scheduler` | `php artisan schedule:work`, which runs `generations:poll-stuck` every minute |
 | `pgsql` | PostgreSQL 18, data in the `pgdata` volume |
@@ -96,10 +96,13 @@ The image is built from `web/Dockerfile`; the frontend is built inside it.
    - `APP_KEY`: generate it once with `echo "base64:$(openssl rand -base64 32)"` and paste the output. Keep it: changing it logs everyone out.
    - `DB_HOST=pgsql` and your own `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` (the `pgsql` container is created with these).
    - `LOG_STACK=daily`, `LOG_LEVEL=warning` (DECISIONS #66).
+   - `SESSION_SECURE_COOKIE=true` (the site is served only over HTTPS).
    - A production-only `PIXELFORGE_API_KEY` and `PIXELFORGE_WEBHOOK_SECRET`, never the ones you use locally.
    - Optionally `APP_HTTP_PORT` if 8080 is taken.
 3. Run `./deploy/deploy.sh`.
-4. Put your reverse proxy (Caddy, Traefik or nginx) in front of `APP_HTTP_PORT` with HTTPS for `<your-domain>`.
+4. Expose it over HTTPS, one of:
+   - **Cloudflare Tunnel** (the domain's DNS must be on Cloudflare; no open ports): create a tunnel in Cloudflare Zero Trust, add a public hostname `<your-domain>` whose service is `http://app:8080`, put its token in `CLOUDFLARE_TUNNEL_TOKEN` and set `COMPOSE_PROFILES=tunnel` in `web/.env`, then run `./deploy/deploy.sh` again. The `cloudflared` container starts and restarts with the others.
+   - **Your own reverse proxy** (Caddy, Traefik or nginx) in front of `APP_HTTP_PORT` with HTTPS for `<your-domain>`.
 5. In the Pixelforge dashboard set the webhook URL of the production key to the exact `https://<your-domain>/webhooks/pixelforge`: Pixelforge follows no redirect, so `http://` or a `www` redirect fails. "Send test event" must answer 2xx (DECISIONS #16).
 
 ### Every later deploy
@@ -114,8 +117,8 @@ It pulls `main`, rebuilds the image and recreates the containers; migrations and
 
 - [ ] Server clock synchronised (NTP): the webhook signature window is ±300 s (DECISIONS #53).
 - [ ] `web/.env` is `chmod 600` and never committed.
-- [ ] HTTPS terminates at your reverse proxy, which forwards to `APP_HTTP_PORT`.
-- [ ] `docker compose -f web/compose.prod.yaml ps` shows all four services healthy.
+- [ ] HTTPS terminates at Cloudflare (tunnel) or at your reverse proxy in front of `APP_HTTP_PORT`.
+- [ ] `docker compose -f web/compose.prod.yaml ps` shows all services healthy (four, five with the tunnel).
 - [ ] Logs: `docker compose -f web/compose.prod.yaml logs worker` (container output); the app log files are in the `storage` volume under `storage/logs/`.
 
 ### Accepted risks for the review period
