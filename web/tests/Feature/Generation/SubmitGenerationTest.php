@@ -361,6 +361,21 @@ class SubmitGenerationTest extends TestCase
         $this->assertNull($generation->provider_id);
     }
 
+    public function test_a_provider_message_that_already_says_not_charged_is_not_repeated(): void
+    {
+        // The real [blocked] answer in production already ends with this sentence.
+        Http::fake([self::URL => Http::response($this->error('content_policy_violation', 'Your prompt was rejected by our content policy. You were not charged.'), 400)]);
+        Queue::fake();
+        $generation = Generation::factory()->create();
+
+        $this->submit($generation);
+
+        $this->assertSame(
+            'Your prompt was rejected by our content policy. You were not charged.',
+            $generation->refresh()->error_message,
+        );
+    }
+
     /**
      * @return array<string, array{array<string, mixed>}>
      */

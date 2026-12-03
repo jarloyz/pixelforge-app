@@ -97,7 +97,7 @@ class SubmitGeneration implements ShouldQueue
 
             return;
         } catch (ContentPolicy|Validation $e) {
-            $this->markFailed($generation, $e->providerCode ?? 'provider_rejected', $e->getMessage().self::NOT_CHARGED, $e->status);
+            $this->markFailed($generation, $e->providerCode ?? 'provider_rejected', $this->withNotCharged($e->getMessage()), $e->status);
 
             return;
         } catch (PixelforgeError $e) {
@@ -224,6 +224,14 @@ class SubmitGeneration implements ShouldQueue
         if ($failed) {
             $this->log('Generation submit failed', $status, $errorCode);
         }
+    }
+
+    /**
+     * Pixelforge's own messages sometimes already say it (the [blocked] answer does): say it once.
+     */
+    private function withNotCharged(string $message): string
+    {
+        return str_ends_with($message, trim(self::NOT_CHARGED)) ? $message : $message.self::NOT_CHARGED;
     }
 
     /**
