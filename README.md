@@ -81,7 +81,7 @@ Production runs four containers from `web/compose.prod.yaml`, all with `restart:
 
 | Service | What it runs |
 |---|---|
-| `app` | nginx + PHP-FPM (`serversideup/php:8.5-fpm-nginx`), port `APP_HTTP_PORT` (default 8080). On start it runs the migrations and caches config, routes, views and events. |
+| `app` | nginx + PHP-FPM (`serversideup/php:8.5-fpm-nginx`), published only on `127.0.0.1:APP_HTTP_PORT` (default 8080). On start it runs the migrations and caches config, routes, views and events. |
 | `worker` | `php artisan queue:work` (one process, no `--tries`: the submit job counts its own attempts, DECISIONS #44) |
 | `scheduler` | `php artisan schedule:work`, which runs `generations:poll-stuck` every minute |
 | `pgsql` | PostgreSQL 18, data in the `pgdata` volume |
@@ -96,6 +96,7 @@ The image is built from `web/Dockerfile`; the frontend is built inside it.
    - `APP_KEY`: generate it once with `echo "base64:$(openssl rand -base64 32)"` and paste the output. Keep it: changing it logs everyone out.
    - `DB_HOST=pgsql` and your own `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` (the `pgsql` container is created with these).
    - `LOG_STACK=daily`, `LOG_LEVEL=warning` (DECISIONS #66).
+   - `SESSION_SECURE_COOKIE=true` (the site is served only over HTTPS).
    - A production-only `PIXELFORGE_API_KEY` and `PIXELFORGE_WEBHOOK_SECRET`, never the ones you use locally.
    - Optionally `APP_HTTP_PORT` if 8080 is taken.
 3. Run `./deploy/deploy.sh`.

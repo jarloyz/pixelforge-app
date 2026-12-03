@@ -19,6 +19,11 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // HTTPS ends at the proxy (cloudflared or a host reverse proxy), which reaches the app over
+        // plain HTTP. Trusting X-Forwarded-* makes Laravel build https URLs. Safe because
+        // compose.prod.yaml publishes the app only on 127.0.0.1 (DECISIONS #75).
+        $middleware->trustProxies(at: '*');
+
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
         $middleware->web(append: [
