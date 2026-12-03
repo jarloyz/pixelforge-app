@@ -125,6 +125,7 @@ It pulls `main`, rebuilds the image and recreates the containers; migrations and
 
 - Registration is open and every user shares one provider key; `generations.store` is limited to 10 per minute per user to protect the 500-per-day limit (DECISIONS #70). Revisit before real users.
 - `MAIL_MAILER=log`: Laravel's `log` mail transport writes the email at `debug` level, and production runs with `LOG_LEVEL=warning`, so password-reset emails are not delivered anywhere (DECISIONS #71). To read one while testing, set `LOG_LEVEL=debug` temporarily.
+- Reconciliation: the production key was also used on 2026-12-02 (UTC), before this deploy, for 2 generations ($0.024675000) that are not in the production database. From 2026-12-03 on, the ledger's `provider_cost` per day matches `GET /v1/usage` to the nanodollar (2026-12-03: 7 generations, $0.605582500, checked before the webhook tests that followed).
 
 ## After deploying
 
